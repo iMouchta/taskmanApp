@@ -1,43 +1,32 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
-
-# dependencies
 node_modules/
-
-# Expo
-.expo/
+.output/
+.vinxi/
 dist/
-web-build/
-expo-env.d.ts
+*.tsbuildinfo
 
-# Native
-.kotlin/
-*.orig.*
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
+# datos y backups del servidor
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
 
-# Metro
-.metro-health-check*
+# entorno
+.env
+.env.*
+!.env.example
 
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# macOS
+# editor / sistema
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# tests
+/test-results/
+/playwright-report/
+/coverage/
 
-# typescript
-*.tsbuildinfo
+.claude
+.vscode
 
-example
-
-# generated native folders
-/ios
-/android
+# prototipo original de Lovable: referencia local, no forma parte del build
+/prototipo/

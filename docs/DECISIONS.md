@@ -1,0 +1,145 @@
+# Flux — Registro de decisiones
+
+Formato: una entrada por decisión, la más nueva al final. El agente **agrega** entradas cuando elige entre
+alternativas, cambia una regla del SPEC o añade una dependencia. No reescribir entradas viejas: si cambian, se agrega
+una nueva que la reemplaza.
+
+```
+## D-XXX · Título corto (AAAA-MM-DD)
+Contexto: …
+Decisión: …
+Alternativas descartadas: …
+Consecuencias: …
+```
+
+---
+
+## D-001 · PWA en Android, no app nativa
+
+Contexto: uso personal, casi solo desde un Android, sin intención de publicar en tiendas.
+Decisión: PWA instalada (Chrome la instala como WebAPK: icono, pantalla completa, notificaciones push con acciones,
+atajos en el icono).
+Alternativas descartadas: React Native/Expo (reescribir toda la UI); Capacitor desde el día 1 (más mantenimiento sin
+beneficio hoy).
+Consecuencias: si más adelante hacen falta widgets de pantalla de inicio u otras APIs nativas, envolver este mismo
+código con Capacitor.
+
+## D-002 · Offline-first con IndexedDB (Dexie) y sync LWW
+
+Contexto: debe funcionar sin conexión; un solo usuario y prácticamente un solo dispositivo.
+Decisión: IndexedDB como fuente de verdad local, outbox transaccional, `POST /api/sync` con Last-Write-Wins por registro
+y cursor `rev` del servidor.
+Alternativas descartadas: servidor como única fuente con caché de TanStack Query (rompe offline); CRDTs/Automerge
+(complejidad innecesaria para un usuario).
+Consecuencias: todas las entidades llevan `updatedAt` y soft delete; los registros derivados usan ids deterministas.
+
+## D-003 · SQLite en el servidor
+
+Decisión: `better-sqlite3` + Drizzle, un archivo, modo WAL.
+Alternativas descartadas: Postgres (demasiado para una Pi 3B+ con 1 GB y un usuario).
+
+## D-004 · Acceso remoto por Tailscale
+
+Decisión: la app no se expone a internet; HTTPS `*.ts.net` con `tailscale serve`.
+Alternativas descartadas: Cloudflare Tunnel + Access (su redirección de login interfiere con un service worker y la
+sesión); puerto abierto con dominio (superficie de ataque innecesaria).
+
+## D-005 · Autenticación con contraseña única
+
+Decisión: hash scrypt en variable de entorno, sesión por cookie de 90 días con renovación deslizante. Sin usuarios ni roles.
+Consecuencias: si algún día hubiera más usuarios, se agrega una tabla `users` sin tocar el resto del modelo.
+
+## D-006 · Rutas client-only (`defaultSsr: false`)
+
+Contexto: los datos viven en IndexedDB; SSR renderizaría pantallas vacías y produciría desajustes de hidratación.
+Decisión: el servidor entrega el shell; todas las rutas se renderizan en el cliente.
+
+## D-007 · Salir de Lovable
+
+Decisión: el proyecto continúa solo en Claude Code. Se eliminan `reportLovableError`, `@lovable.dev/vite-tanstack-config`
+y los recursos alojados en Lovable; `error-capture` y `error-page` se conservan traducidas.
+
+## D-008 · Día lógico con hora de corte
+
+Decisión: el día empieza a las 04:00 (configurable 0–6). Lo registrado de madrugada cuenta para el día anterior.
+Cada registro guarda su fecha lógica explícita.
+
+## D-009 · Modelo de puntaje
+
+Decisión: pesos por dificultad (10/20/30); hábitos `perWeek` solo cuentan en el día en que se hacen y se miden de
+verdad en la semana; las caídas no cubiertas restan; las cubiertas no. Detalle y ejemplos en SPEC §5.
+
+## D-010 · Recompensas semanales acumulables con ledger
+
+Decisión: sin tienda ni precios. Tiers por porcentaje semanal; grants con id determinista por semana; saldo calculado
+repasando el ledger con tope por defecto de 6.
+Consecuencias: editar el pasado recalcula el grant; el saldo puede quedar negativo y se muestra.
+
+## D-011 · Tareas fuera del sistema de puntos
+
+Decisión: las tareas no suman ni restan. Sin repetición (lo repetitivo es un hábito) ni notas; con plazo, estimación,
+prioridad, categoría y subtareas.
+
+## D-012 · Service worker propio compilado con esbuild
+
+Decisión: SW escrito a mano con lista de precache generada tras el build, para no depender de la compatibilidad de
+plugins con Vite 8 + TanStack Start. Revisable en la Fase 7.
+
+## D-013 · El prototipo entra desde `prototipo/`, no desde el historial de git (2026-12-15)
+
+Contexto: el repo `TaskmanApp` contenía una app de Expo (borrada) y la documentación de Flux, pero el prototipo de
+Lovable nunca estuvo versionado aquí. Se entregó como carpeta `prototipo/` dentro del repo.
+Decisión: copiar `prototipo/src` a `src/` en la raíz y seguir el PLAN desde ahí. `prototipo/` queda en `.gitignore`
+como referencia local de solo lectura (no se borra, no se versiona, no entra en el build ni en el lint).
+Alternativas descartadas: reconstruir el design system desde cero (habría cambiado el aspecto acordado); mover el
+prototipo fuera del repo (se pierde la referencia a mano).
+Consecuencias: el export de Lovable venía incompleto: faltaban `src/lib/lovable-error-reporting.ts`,
+`src/components/ui/*`, `src/components/habit-day-popover.tsx`, y `src/lib/task-utils.ts` traía por error una copia de
+`utils.ts`. Los helpers (`getCategory`, `formatDay`, `priorityLabel`, `statusLabel`, `toneClasses`) se reconstruyeron a
+partir de sus usos en `index.tsx`; los primitivos de shadcn se añadirán uno a uno según hagan falta.
+
+## D-014 · Sin TanStack Query en el cliente (2026-12-15)
+
+Contexto: el prototipo traía `@tanstack/react-query` con un `QueryClientProvider` sin ninguna query.
+Decisión: eliminarlo. La fuente de verdad local es IndexedDB y se lee con `useLiveQuery` (D-002); la sincronización es
+un motor propio contra `/api/sync`.
+Consecuencias: `router.tsx` deja de inyectar contexto y `__root.tsx` usa `createRootRoute` en vez de
+`createRootRouteWithContext`.
+
+## D-015 · Nitro se pospone a la Fase 6 (2026-12-15)
+
+Contexto: el preset de Lovable configuraba `nitro@3.0.260603-beta` con destino Cloudflare. El repo de Flux tiene
+`nitropack@2.14.0` (que no trae plugin de Vite para Start) y `@tanstack/react-start@1.170.1` ya construye los entornos
+`client` y `ssr` por sí solo (`dist/client`, `dist/server`).
+Decisión: en la Fase 0 el `vite.config.ts` solo declara `tailwindcss`, `tanstackStart` y `viteReact`.
+La elección del servidor Node de producción (plugin de Nitro v3 beta vs. un arranque propio sobre `dist/server`) se toma
+en la Fase 6, cuando haya API que servir.
+Consecuencias: hasta la Fase 6, `build` produce `dist/` y `preview` sirve la app; no existe `.output/server/index.mjs`.
+
+## D-016 · Dependencias añadidas en la Fase 0 (2026-12-15)
+
+Decisión: `globals` y `eslint-plugin-react-hooks` (reglas de hooks, imprescindibles en una app de este tamaño) y
+`@vitest/coverage-v8` (el criterio de cobertura ≥ 90 % de la Fase 1 lo exige).
+Alternativas descartadas: `eslint-plugin-prettier` + `eslint-config-prettier` (el formateo se queda en `npm run format`,
+sin duplicarlo dentro del lint); `eslint-plugin-react-refresh` (aporta poco con rutas client-only).
+
+## D-017 · La paleta neón del prototipo se retira por pantalla, no de golpe (2026-12-15)
+
+Contexto: `styles.css` ya es noir, pero `index.tsx` todavía usa `--neon-*` y degradados en las pantallas del prototipo,
+mientras que CLAUDE.md prohíbe añadir colores.
+Decisión: la Fase 0 no cambia el aspecto (criterio de aceptación: "la app se ve igual que antes"). Los tokens `--neon-*`
+se van eliminando al reescribir cada pantalla en las Fases 3 a 5, hasta dejar solo `accent`/`heat-*` para lo cumplido y
+`destructive` para caídas y vencidas.
+
+## D-018 · TypeScript fijado en la línea 6.x (2026-12-15)
+
+Contexto: el repo traía `typescript@7.0.2`. `tsc --noEmit` funciona, pero `typescript-eslint@8.74` se niega a arrancar
+con la API de TS 7 ("typescript-eslint does not support TS 7.0"), así que `npm run lint` quedaba inutilizable.
+Decisión: fijar `typescript@6.0.3`. Se revisa cuando typescript-eslint publique soporte para TS ≥ 7.1
+(typescript-eslint#10940).
+Consecuencias: ninguna en el código; TS 6 compila el proyecto sin cambios.
+
+## D-019 · Sin `vite-tsconfig-paths` (2026-12-15)
+
+Contexto: Vite 8 resuelve los `paths` de `tsconfig.json` de forma nativa y avisaba de que el plugin sobra.
+Decisión: eliminar la dependencia y usar `resolve: { tsconfigPaths: true }` en `vite.config.ts` y `vitest.config.ts`.

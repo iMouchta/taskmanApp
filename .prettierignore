@@ -1,0 +1,11 @@
+node_modules
+dist
+.output
+coverage
+prototipo
+pnpm-lock.yaml
+src/routeTree.gen.ts
+
+# documentación: se escribe a mano, prettier no la reflowea
+*.md
+docs/

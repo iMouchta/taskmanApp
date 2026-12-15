@@ -1,0 +1,287 @@
+# Flux — Plan de implementación
+
+Reglas del plan:
+
+- Se trabaja **en orden**. Una fase termina cuando todos sus criterios de aceptación se cumplen y pasan
+  `npm run typecheck`, `npm run lint`, `npm test` y `npm run build` (usar el gestor de paquetes que indique el lockfile).
+- Al cerrar cada fase: marcar las casillas, anotar en la sección **Bitácora** (al final) qué se hizo, qué quedó
+  pendiente y cualquier desvío, y hacer un commit (`feat(fase-N): …`).
+- Si una sesión se corta o se compacta el contexto, retomar leyendo este archivo y la Bitácora.
+- Ante una ambigüedad: elegir la opción más simple coherente con `SPEC.md`, anotarla en `DECISIONS.md` y seguir.
+  Detenerse a preguntar solo ante decisiones irreversibles (borrar datos, cambiar el modelo de forma incompatible).
+
+---
+
+## Fase 0 — Auditoría y saneamiento
+
+- [x] Leer el repo completo: rutas, componentes, `mock-data.ts`, `vite.config.ts`, `src/lib/*`, `components/ui`.
+- [x] Escribir en la Bitácora un **mapa del prototipo**: cada pantalla/componente existente → pantalla de SPEC §11
+      (reutilizar / adaptar / reemplazar / eliminar).
+- [x] Eliminar dependencias y código de Lovable (ARCHITECTURE §2): `reportLovableError`, preset de Vite, tagger,
+      `og:image`/`twitter:image`. Escribir un `vite.config.ts` explícito equivalente.
+- [x] `reportError` provisional (solo consola) en lugar de `reportLovableError`.
+- [x] `<html lang="es">`, textos de `ErrorComponent`/`NotFoundComponent`/`error-page` en español.
+- [x] Fuentes autoalojadas con `@fontsource/*`; quitar Google Fonts y `preconnect`.
+- [x] `defaultSsr: false` en `src/start.tsx` (conservando el middleware de errores).
+- [x] Scripts: `typecheck` (`tsc --noEmit`), `test` (`vitest run`), `test:watch`.
+- [x] Vitest configurado (entorno `node` para dominio, `jsdom` para componentes).
+- [x] Regla de lint (o test con búsqueda en el código) que prohíba `toISOString().slice(0, 10)` y `new Date("YYYY-MM-DD")` fuera de `src/domain/time.ts`.
+- [x] Corregir de inmediato en el heatmap el formateo de fecha (`timeZone: "UTC"`) aunque luego se refactorice.
+
+**Aceptación**: `dev` y `build` funcionan; no queda ninguna referencia a Lovable (salvo historial de git); la app se ve
+igual que antes con las fuentes locales; existe el mapa del prototipo en la Bitácora.
+
+---
+
+## Fase 1 — Dominio puro (sin UI)
+
+- [ ] `time.ts`: `logicalDate`, `today(now, settings)`, `addDays`, `weekId`, `weekRange`, `monthId`, `monthRange`,
+      `isoWeekday`, `formatLogicalDate` (es), comparaciones.
+- [ ] `ids.ts` (UUIDv7) y `schemas.ts` (zod de todas las entidades de SPEC + `Settings`).
+- [ ] `habits.ts`: versión vigente por fecha, `isActive`, `isDue`, `credit`, agregación de registros por día.
+- [ ] `scoring.ts`: `dayScore` (`{ date, percent, points, expected, level, isRest, hasUncoveredFall }`),
+      `weekScore` (incluye desglose por hábito), `projection` ("qué falta para X %").
+- [ ] `streaks.ts`, `rewards.ts` (tiers, grant determinista, replay con tope, saldo), `reminders.ts`, `summaries.ts`,
+      `tasks.ts`, `quickAdd.ts`, `money.ts`.
+- [ ] Tests:
+  - [ ] Todos los ejemplos de SPEC §5.3 y §6.4 con los números exactos.
+  - [ ] Todos los casos de SPEC §13 que aplican al dominio (1–7, 9, 11, 13).
+  - [ ] `logicalDate`: 01:59 / 03:59 / 04:00 con corte 4; 21:00 en `America/La_Paz` (UTC−4) no salta de día;
+        `Europe/Madrid` en el cambio de hora; corte 0.
+  - [ ] Rachas con días de descanso intermedios; hoy pendiente no rompe; `perWeek` por semanas.
+  - [ ] `reminders`: no envía si cumplido, descanso, silencio; `onlyIfBehind` según SPEC §9.1.
+  - [ ] `quickAdd`: al menos 15 frases ("llamar a Ana mañana @15:00 !! #rel 20m", "deploy !vie !!!", sin tokens…).
+  - [ ] `money`: parseo "12,50" / "12.50" / "1.234,56" → enteros; saldos con transferencias.
+
+**Aceptación**: cobertura ≥ 90 % en `src/domain`; ningún import de React, Dexie ni servidor dentro de `src/domain`.
+
+---
+
+## Fase 2 — Persistencia local
+
+- [ ] `data/db.ts` (Dexie, esquema ARCHITECTURE §4.5), repos con soft delete y outbox transaccional.
+- [ ] Hooks reactivos (`useLiveQuery`): `useSettings`, `useToday` (se actualiza al cruzar la hora de corte),
+      `useHabits`, `useDayScores(range)`, `useWeekScore`, `useTasks(view)`, `useRewardBalance`, `useAccounts`…
+- [ ] `seed.ts`: categorías de tareas (las del prototipo), categorías de finanzas, settings por defecto;
+      fixture de desarrollo con 120 días de historia **generada con el dominio y fechas lógicas correctas**
+      (reemplaza `buildHabitHistory`).
+- [ ] Eliminar el uso de `mock-data.ts` en la UI (borrarlo al final de la fase).
+- [ ] Tests de repos con `fake-indexeddb` (escritura + outbox en la misma transacción, soft delete, coalescencia).
+
+**Aceptación**: los datos persisten al recargar; la app funciona con la red desactivada en DevTools; ninguna pantalla
+importa `mock-data`.
+
+---
+
+## Fase 3 — Hoy, Hábitos y Rutinas
+
+- [ ] `AppShell`: cabecera con fecha lógica, racha global, anillo de puntaje, chip de reserva; navegación inferior de 5
+      pestañas con safe areas.
+- [ ] Hoy (SPEC §11.1) completo excepto tareas (placeholder) y mazo.
+- [ ] Registrar hábito: toque = registrar/deshacer (check); mantener = hoja con valor (duración/cantidad) y fecha
+      (permite días pasados).
+- [ ] Registrar caída: hoja con stepper, fecha, y toggle de reserva (la reserva puede mostrarse en 0 hasta la Fase 4).
+- [ ] Marcar/desmarcar día de descanso con cupo mensual y aviso de que los hábitos malos siguen contando.
+- [ ] CRUD de hábitos con versiones ("desde hoy" / "también al pasado"), archivar, eliminar con confirmación.
+- [ ] Rutinas: CRUD, reordenar rutinas y hábitos dentro (arrastrar con alternativa accesible).
+- [ ] **Heatmap refactorizado**: recibe `DayScore[]`; celdas vacías antes del inicio y en el futuro; marca de descanso y
+      de caída no cubierta; se desplaza al final (hoy) al montar; detalle del día seleccionado con hábitos, caídas,
+      puntos y enlace a `/resumen/dia/$fecha`; `aria-label` legible en español. Mantener el aspecto actual.
+- [ ] Hábitos (`/habitos`) y detalle (`/habitos/$id`) según SPEC §11.2.
+
+**Aceptación**: los casos de SPEC §13 (1, 5, 6, 7, 11) se pueden verificar a mano en la UI; el heatmap coincide con los
+tests de `scoring`.
+
+---
+
+## Fase 4 — Recompensas
+
+- [ ] CRUD de recompensas (tiers, tope, hábito vinculado, saldo inicial).
+- [ ] Cierre semanal en el cliente al abrir la app (y al cruzar el lunes lógico con la app abierta), idempotente.
+- [ ] Integración con caídas: cubrir con reserva, `redeem` vinculado, borrado en cascada lógico.
+- [ ] Uso manual para recompensas sin hábito.
+- [ ] Pantalla `/recompensas` y tarjeta "Esta semana" con progreso hacia cada tier y proyección.
+- [ ] Hoja de "cierre de semana" la primera vez que se abre la app en la semana nueva.
+
+**Aceptación**: SPEC §6.4 reproducible a mano; reabrir la app varias veces el lunes no duplica grants.
+
+---
+
+## Fase 5 — Tareas, Revisión rápida y Temporizador
+
+- [ ] `/tareas` con captura rápida (chips de tokens reconocidos), segmentos, hoja de detalle con subtareas.
+- [ ] Swipe horizontal en filas (→ completar, ← mañana) con deshacer.
+- [ ] Tareas en Hoy (vencidas + línea de tiempo).
+- [ ] Sugerencia "¿Se repite? Créalo como hábito" con conversión.
+- [ ] `/revision`: mazo según SPEC §11.7 (gestos, umbrales, botones, vibración, deshacer, reduced motion, pantalla final).
+      La lógica del mazo (orden, acciones, deshacer) en un reducer puro con tests.
+- [ ] Temporizador de enfoque (SPEC §11.8) que sobrevive a que se cierre la app.
+
+**Aceptación**: en un viewport de 390×844 con emulación táctil, se puede vaciar un mazo de 10 elementos solo con gestos
+y deshacer cualquiera de las acciones.
+
+---
+
+## Fase 6 — Servidor y sincronización
+
+- [ ] Nitro con preset Node; `npm run build && node .output/server/index.mjs` (o el comando que corresponda) sirve la app.
+- [ ] `src/server/env.ts`, `.env.example`, scripts `flux:hash-password`, `flux:backup`.
+- [ ] SQLite + Drizzle: esquema espejo de las tablas sincronizables + tablas de servidor; migraciones al arrancar.
+- [ ] Auth completa (ARCHITECTURE §6.4) + `/login` + layout autenticado que funciona offline.
+- [ ] `/api/sync` + motor de sync del cliente (ARCHITECTURE §5) + `useSyncStatus` + estado en Ajustes.
+- [ ] Cierre semanal también en el servidor (mismo dominio, ids deterministas).
+- [ ] `/api/client-errors` + `reportError` definitivo con cola offline. Logger del servidor.
+- [ ] `/api/health`, `/api/export`, `/api/import` (reemplazo completo).
+- [ ] Tests: handler de sync con SQLite en memoria; auth (login correcto/incorrecto, rate limit, expiración, CSRF);
+      motor de sync (ARCHITECTURE §5.5).
+
+**Aceptación**: con dos perfiles de navegador logueados, un cambio hecho offline en uno aparece en el otro tras volver
+la conexión; borrar IndexedDB y volver a entrar recupera todos los datos desde el servidor.
+
+---
+
+## Fase 7 — PWA
+
+- [ ] Manifest, iconos (`scripts/gen-icons.ts`), `theme-color`, `color-scheme`.
+- [ ] Service worker (ARCHITECTURE §7.2) + `scripts/build-sw.ts` integrado en `build`.
+- [ ] Flujo de actualización con toast; registro solo en producción (o con `VITE_ENABLE_SW=1`).
+- [ ] `storage.persist()`, prompt de instalación propio, atajos del manifest funcionando (`?nueva=1`, `?caida=1`…).
+- [ ] Ajustes de "app nativa" (ARCHITECTURE §7.3).
+- [ ] Background Sync del outbox desde el SW.
+
+**Aceptación**: Lighthouse PWA/installable sin errores; con la red cortada, abrir la app instalada carga y permite
+registrar; al volver la red, sincroniza sola.
+
+---
+
+## Fase 8 — Notificaciones
+
+- [ ] `scripts/gen-vapid.ts`; `/api/push/*`; suscripción desde Ajustes/onboarding (permiso pedido desde un botón).
+- [ ] Scheduler (ARCHITECTURE §6.5) con idempotencia, ventana de 10 min y horas de silencio.
+- [ ] Recordatorios por hábito (con `onlyIfBehind`) y por tarea.
+- [ ] Resúmenes diario, matinal, previa semanal, cierre semanal y mensual (textos en `src/domain/summaries.ts`, testeados).
+- [ ] Acciones "Hecho" / "En 1 h" / "Hecha" / "Mañana" desde el SW.
+- [ ] Botón "Enviar notificación de prueba" en Ajustes.
+
+**Aceptación**: con el reloj del servidor simulado (inyectar `now`), un test recorre una semana completa y verifica
+exactamente qué notificaciones se envían y cuáles no.
+
+---
+
+## Fase 9 — Progreso y resúmenes
+
+- [ ] `/progreso` (SPEC §11.4) con gráficos recharts usando solo tokens del design system.
+- [ ] `/resumen/dia/$fecha`, `/resumen/semana/$semana`, `/resumen/mes/$mes` (los abren las notificaciones).
+- [ ] Estadísticas por hábito y de hábitos malos (SPEC §6.3).
+
+**Aceptación**: los números de las pantallas coinciden con los de `summaries.ts` para el fixture de desarrollo.
+
+---
+
+## Fase 10 — Finanzas
+
+- [ ] Cuentas, categorías, movimientos (SPEC §10) con alta rápida en ≤ 3 toques.
+- [ ] Resumen mensual, egresos por categoría, lista por día, selector de mes.
+- [ ] Atajo `/finanzas?nuevo=1`. Incluir finanzas en el resumen mensual.
+
+**Aceptación**: transferencias no alteran el total; los saldos coinciden con `money.ts` en tests.
+
+---
+
+## Fase 11 — Onboarding, ajustes, exportar/importar y pulido
+
+- [ ] Onboarding `/bienvenida` (SPEC §11.9) con los hábitos y la recompensa iniciales.
+- [ ] Ajustes completos (SPEC §11.6).
+- [ ] Exportar JSON/CSV, importar JSON con confirmación.
+- [ ] Estados vacíos, nombres largos, 0/50 elementos (SPEC §13.14); revisión de accesibilidad y `prefers-reduced-motion`.
+- [ ] Rendimiento: medir el cálculo del heatmap (< 30 ms para 120 días con CPU ×4 más lenta en DevTools).
+- [ ] Playwright smoke en viewport móvil: onboarding → registrar hábito → caída cubierta → tarea por captura rápida →
+      vaciar mazo → movimiento → offline → volver online.
+- [ ] README del repo actualizado: cómo correr en local, variables, scripts, cómo generar contraseña/VAPID.
+
+**Aceptación**: el smoke pasa; ninguna pantalla muestra texto en inglés; todos los casos de SPEC §13 verificados.
+
+---
+
+## Fase 12 — Despliegue en Raspberry Pi 3B+ (solo cuando se pida explícitamente)
+
+- [ ] Build `linux/arm64`, servicio `systemd`, `FLUX_DATA_DIR` en SSD USB, `--max-old-space-size=256`.
+- [ ] Tailscale + `tailscale serve` (HTTPS `*.ts.net`), `FLUX_PUBLIC_ORIGIN`.
+- [ ] Timer de `systemd` para `flux:backup` + copia externa.
+- [ ] Guía paso a paso en `docs/DEPLOY.md`.
+
+---
+
+## Bitácora
+
+<!-- El agente agrega aquí, por fase: fecha, resumen, desvíos, pendientes. -->
+
+### Fase 0 — 2026-12-15
+
+**Punto de partida real.** El repo tenía la documentación de Flux, `package.json` con las dependencias y
+`node_modules`, pero **ni una línea de código**: la app anterior (Expo/Taskman) estaba borrada y el prototipo de Lovable
+nunca estuvo versionado aquí. Llegó como carpeta `prototipo/` (ver D-013) y desde ahí se copió a `src/`.
+
+**Mapa del prototipo → pantallas de SPEC §11**
+
+| Prototipo (`prototipo/src`)                                                                      | Destino                                           | Qué se hace                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `styles.css` (noir, `@theme inline`, `--heat-0..4`, utilidades `glass*`, keyframes de swipe)     | design system                                     | **Reutilizar.** Es la fuente de verdad visual. Se le añadieron los `@import` de `@fontsource`. Los `--neon-*` se retiran por pantalla (D-017).                                  |
+| `routes/__root.tsx` (shell, 404, error boundary)                                                 | shell de la app                                   | **Adaptar.** `lang="es"`, textos en español, sin Google Fonts ni `og:image` de Lovable, sin `QueryClientProvider`, `reportError` propio.                                        |
+| `routes/index.tsx` → `TodayDeck` + `SwipeCard` + `HintBadge`                                     | §11.7 Revisión rápida (`/revision`)               | **Adaptar** en la Fase 5: la mecánica de mazo y los umbrales de swipe se conservan; la lógica pasa a un reducer puro con tests.                                                 |
+| `routes/index.tsx` → hero de "Tu ritmo de hoy" (% y barra)                                       | §11.1 Hoy (`/`)                                   | **Reemplazar** en la Fase 3 por anillo de puntaje, racha, chip de reserva y rutinas.                                                                                            |
+| `routes/index.tsx` → `CalendarView` + `TimelineRow` + `StatusGlyph`                              | §11.3 Tareas (`/tareas`) y línea de tiempo de Hoy | **Adaptar** en la Fase 5 (hoy usa fechas UTC y no tiene plazos).                                                                                                                |
+| `routes/index.tsx` → `RoutinesView` (racha actual/mejor, chips, heatmap, lista de hoy, rituales) | §11.2 Hábitos (`/habitos`)                        | **Adaptar** en la Fase 3: la estructura sirve tal cual; los datos pasan a venir del dominio y Dexie.                                                                            |
+| `routes/index.tsx` → `SearchView`, `FilterChip`, `ResultRow`                                     | §11.3 (búsqueda dentro de Tareas)                 | **Adaptar**, sin pestaña propia: la navegación de 5 pestañas del SPEC es Hoy · Hábitos · Tareas · Progreso · Finanzas.                                                          |
+| `routes/index.tsx` → `ProfileView`, `StatCard`                                                   | §11.6 Ajustes (`/ajustes`)                        | **Reemplazar** (el SPEC no tiene perfil de usuario; los ajustes se abren desde la cabecera).                                                                                    |
+| `routes/index.tsx` → `BottomNav`, `NavBtn`                                                       | `AppShell` (Fase 3)                               | **Adaptar**: mismas formas, otras 5 pestañas, safe areas y objetivos ≥ 44 px.                                                                                                   |
+| `routes/index.tsx` → `Sheet`, `TaskDetail`, `CreateTaskSheet`                                    | §11.3 hoja de detalle y captura rápida            | **Reemplazar** por `vaul` + captura rápida con tokens (`domain/quickAdd.ts`). Sin notas en tareas (D-011).                                                                      |
+| `routes/index.tsx` → `FocusTimer`                                                                | §11.8 Temporizador de enfoque                     | **Adaptar** en la Fase 5 (debe sobrevivir al cierre de la app).                                                                                                                 |
+| `routes/index.tsx` → `VoiceNote`                                                                 | —                                                 | **Eliminar.** No está en el SPEC.                                                                                                                                               |
+| `routes/index.tsx` → iconos SVG inline (16)                                                      | `components/ui`                                   | **Reutilizar** los que hagan falta; el resto, `lucide-react`.                                                                                                                   |
+| `components/habit-heatmap.tsx`                                                                   | heatmap de §11.1/§11.2                            | **Adaptar.** Ya corregido el formateo de fecha (`timeZone: "UTC"`) y el `aria-label`. En la Fase 3 pasa a recibir `DayScore[]`, con descanso, caída no cubierta y scroll a hoy. |
+| `lib/mock-data.ts` (`CATEGORIES`, `TASKS`, `ROUTINES`, `HABITS`, `buildHabitHistory`, `USER`)    | `data/seed.ts`                                    | **Eliminar** al final de la Fase 2. Las 5 categorías de tareas se conservan como semilla.                                                                                       |
+| `lib/task-utils.ts`                                                                              | —                                                 | **Reconstruido** (venía con el contenido de `utils.ts`). Provisional hasta la Fase 2.                                                                                           |
+| `lib/utils.ts` (`cn`)                                                                            | `lib/utils.ts`                                    | **Reutilizar** tal cual.                                                                                                                                                        |
+| `lib/error-capture.ts`, `lib/error-page.ts`                                                      | igual                                             | **Reutilizar**; `error-page.ts` traducido y en paleta noir.                                                                                                                     |
+| `lib/lovable-error.ts` / `reportLovableError`                                                    | `lib/report-error.ts`                             | **Eliminado.** Sustituido por `reportError` (consola; `/api/client-errors` en la Fase 6).                                                                                       |
+| `server.ts` (normaliza los 500 que h3 se traga)                                                  | `src/server.ts`                                   | **Reutilizar.**                                                                                                                                                                 |
+| `start.ts`                                                                                       | `src/start.tsx`                                   | **Adaptar**: `defaultSsr: false` conservando el middleware de errores.                                                                                                          |
+| `hooks/use-mobile.tsx`                                                                           | —                                                 | **Eliminar** en la Fase 3 (la app es mobile-first; no hace falta el breakpoint).                                                                                                |
+| `vite.config.ts` (preset de Lovable), `AGENTS.md`, `.lovable/`, `bun.lock`, `bunfig.toml`        | —                                                 | **Eliminado.** `vite.config.ts` explícito (D-015).                                                                                                                              |
+
+**Contradicciones y huecos encontrados**
+
+- El PLAN y ARCHITECTURE daban por hecho que el prototipo estaba en el repo. No lo estaba (D-013).
+- El export de Lovable está incompleto: faltan `lovable-error-reporting.ts`, `components/ui/*` y
+  `habit-day-popover.tsx`; con esos imports rotos el prototipo no compilaba tal cual.
+- El prototipo usa `@tanstack/react-query`, `bun` y Nitro v3 beta con destino Cloudflare; el repo de Flux usa `pnpm`,
+  `nitropack@2.14.0` y no necesita Query (D-014, D-015).
+- ARCHITECTURE menciona `.output/server/index.mjs`; con esta versión de Start el build produce `dist/client` y
+  `dist/server`. Se resuelve en la Fase 6 (D-015).
+- `recharts` pasa de `^2.15.4` (prototipo) a `3.11.3` (Flux): la API de los gráficos cambia, se verifica en la Fase 9.
+- `zod` pasa de v3 a v4: `schemas.ts` se escribe directamente con la API de v4.
+- El prototipo trabaja en UTC (`toISOString().slice(0, 10)`): eliminado en todo `src/` y bloqueado con una regla de
+  ESLint (`no-restricted-syntax`) y la prueba `tests/date-rules.test.ts`.
+
+**Hecho**
+
+- `src/` en la raíz a partir de `prototipo/src`; `prototipo/` en `.gitignore` como referencia.
+- Fuera Lovable: preset de Vite, `reportLovableError`, `og:image`/`twitter:image`, `AGENTS.md`, `.lovable/`.
+- `vite.config.ts`, `tsconfig.json`, `eslint.config.js`, `.prettierrc`, `.prettierignore` y `vitest.config.ts` propios.
+- `typescript` fijado en 6.0.3 porque typescript-eslint no arranca con TS 7 (D-018); fuera `vite-tsconfig-paths`
+  (Vite 8 resuelve los paths de forma nativa, D-019).
+- Español: `<html lang="es">`, 404, error boundary, `error-page.ts`, `aria-label` del heatmap.
+- Fuentes autoalojadas con `@fontsource` (Major Mono Display, VT323, JetBrains Mono 400–700, subconjunto latin).
+- `defaultSsr: false` en `src/start.tsx`, conservando el middleware que captura errores de SSR.
+- Vitest con dos proyectos (`domain` en node, `ui` en jsdom) y umbral de cobertura del 90 % sobre `src/domain`.
+- Guardia de fechas: regla de ESLint + `tests/date-rules.test.ts`.
+- Heatmap: fechas formateadas con `timeZone: "UTC"`.
+
+**Pendiente / desvíos**
+
+- `build` es solo `vite build` hasta que exista `scripts/build-sw.ts` (Fase 7).
+- `CalendarView` sigue mezclando partes UTC con `getDate()` local: se corrige al reescribir Tareas (Fase 5).
+- `src/components/ui/` está vacío: los primitivos de shadcn se añaden cuando cada pantalla los pida.
+- `src/hooks/use-mobile.tsx` eliminado ya en esta fase: no tenía usos y rompía la regla `react-hooks/set-state-in-effect`.
+- El guard de hidratación (`mounted`) de `index.tsx` se quitó: con `defaultSsr: false` la ruta solo renderiza en cliente.
