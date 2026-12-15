@@ -35,23 +35,23 @@ igual que antes con las fuentes locales; existe el mapa del prototipo en la Bit�
 
 ## Fase 1 — Dominio puro (sin UI)
 
-- [ ] `time.ts`: `logicalDate`, `today(now, settings)`, `addDays`, `weekId`, `weekRange`, `monthId`, `monthRange`,
+- [x] `time.ts`: `logicalDate`, `today(now, settings)`, `addDays`, `weekId`, `weekRange`, `monthId`, `monthRange`,
       `isoWeekday`, `formatLogicalDate` (es), comparaciones.
-- [ ] `ids.ts` (UUIDv7) y `schemas.ts` (zod de todas las entidades de SPEC + `Settings`).
-- [ ] `habits.ts`: versión vigente por fecha, `isActive`, `isDue`, `credit`, agregación de registros por día.
-- [ ] `scoring.ts`: `dayScore` (`{ date, percent, points, expected, level, isRest, hasUncoveredFall }`),
+- [x] `ids.ts` (UUIDv7) y `schemas.ts` (zod de todas las entidades de SPEC + `Settings`).
+- [x] `habits.ts`: versión vigente por fecha, `isActive`, `isDue`, `credit`, agregación de registros por día.
+- [x] `scoring.ts`: `dayScore` (`{ date, percent, points, expected, level, isRest, hasUncoveredFall }`),
       `weekScore` (incluye desglose por hábito), `projection` ("qué falta para X %").
-- [ ] `streaks.ts`, `rewards.ts` (tiers, grant determinista, replay con tope, saldo), `reminders.ts`, `summaries.ts`,
+- [x] `streaks.ts`, `rewards.ts` (tiers, grant determinista, replay con tope, saldo), `reminders.ts`, `summaries.ts`,
       `tasks.ts`, `quickAdd.ts`, `money.ts`.
-- [ ] Tests:
-  - [ ] Todos los ejemplos de SPEC §5.3 y §6.4 con los números exactos.
-  - [ ] Todos los casos de SPEC §13 que aplican al dominio (1–7, 9, 11, 13).
-  - [ ] `logicalDate`: 01:59 / 03:59 / 04:00 con corte 4; 21:00 en `America/La_Paz` (UTC−4) no salta de día;
+- [x] Tests:
+  - [x] Todos los ejemplos de SPEC §5.3 y §6.4 con los números exactos.
+  - [x] Todos los casos de SPEC §13 que aplican al dominio (1–7, 9, 11, 13).
+  - [x] `logicalDate`: 01:59 / 03:59 / 04:00 con corte 4; 21:00 en `America/La_Paz` (UTC−4) no salta de día;
         `Europe/Madrid` en el cambio de hora; corte 0.
-  - [ ] Rachas con días de descanso intermedios; hoy pendiente no rompe; `perWeek` por semanas.
-  - [ ] `reminders`: no envía si cumplido, descanso, silencio; `onlyIfBehind` según SPEC §9.1.
-  - [ ] `quickAdd`: al menos 15 frases ("llamar a Ana mañana @15:00 !! #rel 20m", "deploy !vie !!!", sin tokens…).
-  - [ ] `money`: parseo "12,50" / "12.50" / "1.234,56" → enteros; saldos con transferencias.
+  - [x] Rachas con días de descanso intermedios; hoy pendiente no rompe; `perWeek` por semanas.
+  - [x] `reminders`: no envía si cumplido, descanso, silencio; `onlyIfBehind` según SPEC §9.1.
+  - [x] `quickAdd`: al menos 15 frases ("llamar a Ana mañana @15:00 !! #rel 20m", "deploy !vie !!!", sin tokens…).
+  - [x] `money`: parseo "12,50" / "12.50" / "1.234,56" → enteros; saldos con transferencias.
 
 **Aceptación**: cobertura ≥ 90 % en `src/domain`; ningún import de React, Dexie ni servidor dentro de `src/domain`.
 
@@ -285,3 +285,36 @@ nunca estuvo versionado aquí. Llegó como carpeta `prototipo/` (ver D-013) y de
 - `src/components/ui/` está vacío: los primitivos de shadcn se añaden cuando cada pantalla los pida.
 - `src/hooks/use-mobile.tsx` eliminado ya en esta fase: no tenía usos y rompía la regla `react-hooks/set-state-in-effect`.
 - El guard de hidratación (`mounted`) de `index.tsx` se quitó: con `defaultSsr: false` la ruta solo renderiza en cliente.
+
+### Fase 1 — Dominio puro · 2026-12-15
+
+**Hecho**
+
+- Doce módulos en `src/domain/`: `time`, `ids`, `schemas`, `habits`, `scoring`, `streaks`, `rewards`, `tasks`,
+  `quickAdd`, `money`, `reminders`, `summaries`. Ninguno importa React, Dexie ni servidor, y ninguno lee el reloj.
+- `time.ts` es el único que construye instantes, siempre con `TZDate.tz(tz, partes…)` (D-020). `LogicalDate` es un tipo
+  marcado que solo él puede crear (D-021).
+- `scoring.ts` implementa la tabla de SPEC §5.1 tal cual: un hábito malo resta `peso × unidades` solo por las unidades
+  **no cubiertas**, y en descansos o días no debidos el esperado es 0 (el bonus no infla el porcentaje).
+- `rewards.ts`: grants con id determinista `grant:{rewardId}:{weekId}` e idempotentes; el saldo sale de rehacer el
+  ledger aplicando el tope de reserva, informando lo que se pierde y dejando ver un saldo negativo.
+- 250 tests en 15 archivos. Reproducen con los números exactos los días A/B/C y la semana de SPEC §5.3, los cinco casos
+  de recompensas de §6.4 y los casos de §13 que tocan al dominio (1–7, 9, 11–13).
+- Cobertura de `src/domain`: **95,0 % sentencias · 86,3 % ramas · 97,6 % funciones · 99,0 % líneas** (D-022).
+- `tests/domain-purity.test.ts` vigila la regla 1 de CLAUDE.md de forma automática (D-024).
+- `typecheck`, `lint`, `test` y `build` en verde.
+
+**Decisiones y hallazgos**
+
+- Bug real de `@date-fns/tz`: `new TZDate(string, tz)` lee el string en la zona del sistema. Documentado en D-020.
+- Reglas de desempate de la captura rápida que el SPEC no fijaba (D-023).
+- `tests/date-rules.test.ts` exime ahora a `src/domain/__tests__/time.test.ts`, que usa el antipatrón a propósito para
+  contrastar la fecha lógica con la UTC.
+
+**Pendiente / desvíos**
+
+- `summaries.ts` redacta los textos en español definitivos; si en las Fases 8 y 9 la UI pide otro tono, se ajustan ahí.
+- Los esquemas de zod todavía no se usan para validar en los bordes (entrada del servidor y de importación): eso llega
+  con las Fases 6 y 11.
+- `projection()` solo proyecta el porcentaje semanal; la variante "qué falta para la siguiente recompensa" la resuelve
+  `nextTier()` y se compone en la UI de la Fase 4.

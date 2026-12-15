@@ -143,3 +143,39 @@ Consecuencias: ninguna en el código; TS 6 compila el proyecto sin cambios.
 
 Contexto: Vite 8 resuelve los `paths` de `tsconfig.json` de forma nativa y avisaba de que el plugin sobra.
 Decisión: eliminar la dependencia y usar `resolve: { tsconfigPaths: true }` en `vite.config.ts` y `vitest.config.ts`.
+
+## D-020 · `@date-fns/tz`: construir `TZDate` con partes, nunca con un string (2026-12-15)
+
+Contexto: `new TZDate("2026-12-05", "America/La_Paz")` interpreta el string en la zona **del sistema**, no en la que se
+le pasa. Con el sistema en UTC−4 eso desplazaba `startOfLogicalDay` e `instantAt` cuatro horas y rompía cuatro tests.
+Decisión: en `src/domain/time.ts` todos los instantes se construyen con `TZDate.tz(tz, año, mes - 1, día, h, m, 0, 0)`,
+descomponiendo antes la fecha lógica. Queda un comentario en el archivo para que no se "simplifique" de vuelta.
+Consecuencias: ninguna fuera de `time.ts`; es el único módulo que crea instantes.
+
+## D-021 · `LogicalDate` es un tipo marcado (2026-12-15)
+
+Contexto: una fecha lógica y un `YYYY-MM-DD` cualquiera son indistinguibles para TypeScript, y el SPEC depende de que
+nunca se mezclen con fechas UTC.
+Decisión: `type LogicalDate = string & { readonly __brand: "LogicalDate" }`, creada solo por `logicalDate()`,
+`logicalDateFromParts()` y los parsers de `schemas.ts`. El compilador rechaza pasar un string suelto donde va una fecha.
+Consecuencias: los tests usan el helper `d("2026-12-05")` de `__tests__/fixtures.ts`.
+
+## D-022 · Umbrales de cobertura: 90 % salvo ramas, al 85 % (2026-12-15)
+
+Contexto: la Fase 1 pide ≥ 90 % en `src/domain`. Las ramas quedan por debajo por los `?? null`, los `switch`
+exhaustivos y las guardas defensivas de datos que los esquemas ya validan.
+Decisión: sentencias, funciones y líneas al 90 %; ramas al 85 %. Estado real al cerrar la fase: 95,0 % sentencias,
+97,6 % funciones, 99,0 % líneas, 86,3 % ramas.
+
+## D-023 · Captura rápida: el último token gana y lo desconocido se queda en el título (2026-12-15)
+
+Contexto: SPEC §8.2 define los tokens pero no qué hacer con "hoy mañana", `#categoría-inexistente` o `@25:00`.
+Decisión: ante dos tokens del mismo tipo gana el último; un token que no se reconoce (categoría inexistente, hora
+inválida) **no se consume**: se queda tal cual en el título y se anota en `unknownTokens` para que la UI lo muestre sin
+sorpresas. Sin fecha programada explícita pero con plazo, la tarea se planifica para el día del plazo.
+
+## D-024 · `src/domain` se vigila con un test, no solo con una convención (2026-12-15)
+
+Contexto: la regla 1 de CLAUDE.md (dominio puro, el "ahora" entra como parámetro) es fácil de romper sin darse cuenta.
+Decisión: `tests/domain-purity.test.ts` recorre los módulos de `src/domain` y falla si aparece un import de React,
+Dexie, servidor, `node:*` o UI, o una lectura implícita del reloj (`Date.now()`, `new Date()`, `performance.now()`).

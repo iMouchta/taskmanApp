@@ -9,7 +9,11 @@ import { describe, expect, it } from "vitest";
  */
 
 const SRC = join(process.cwd(), "src");
-const ALLOWED = new Set(["src/domain/time.ts"]);
+const ALLOWED = new Set([
+  "src/domain/time.ts",
+  // El test de time.ts demuestra a propósito el antipatrón para contrastarlo.
+  "src/domain/__tests__/time.test.ts",
+]);
 
 const FORBIDDEN: Array<{ name: string; pattern: RegExp }> = [
   {

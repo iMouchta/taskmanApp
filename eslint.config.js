@@ -55,7 +55,7 @@ export default tseslint.config(
   },
   {
     // src/domain/time.ts es el único lugar donde se tocan las primitivas de fecha.
-    files: ["src/domain/time.ts", "src/domain/time.test.ts"],
+    files: ["src/domain/time.ts", "src/domain/__tests__/time.test.ts"],
     rules: { "no-restricted-syntax": "off" },
   },
 );

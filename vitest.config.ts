@@ -36,7 +36,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html"],
       include: ["src/domain/**/*.ts"],
-      exclude: ["src/domain/**/*.test.ts"],
+      exclude: ["src/domain/**/*.test.ts", "src/domain/__tests__/**"],
       thresholds: {
         lines: 90,
         functions: 90,
