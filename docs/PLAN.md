@@ -170,9 +170,9 @@ exactamente qué notificaciones se envían y cuáles no.
 
 ## Fase 9 — Progreso y resúmenes
 
-- [ ] `/progreso` (SPEC §11.4) con gráficos recharts usando solo tokens del design system.
-- [ ] `/resumen/dia/$fecha`, `/resumen/semana/$semana`, `/resumen/mes/$mes` (los abren las notificaciones).
-- [ ] Estadísticas por hábito y de hábitos malos (SPEC §6.3).
+- [x] `/progreso` (SPEC §11.4) con gráficos recharts usando solo tokens del design system.
+- [x] `/resumen/dia/$fecha`, `/resumen/semana/$semana`, `/resumen/mes/$mes` (los abren las notificaciones).
+- [x] Estadísticas por hábito y de hábitos malos (SPEC §6.3).
 
 **Aceptación**: los números de las pantallas coinciden con los de `summaries.ts` para el fixture de desarrollo.
 
@@ -508,3 +508,23 @@ repetido —, más el mensual del día 1, las horas de silencio, la recuperació
 `onlyIfBehind`, el aviso de tarea con "Hecha", y el "En 1 h" que se reprograma una sola vez. Verificado también
 contra el servidor compilado con claves VAPID reales: `/api/health` responde `push: true`, la suscripción se guarda y
 el envío de prueba a un endpoint falso de FCM recibió un 410 auténtico y borró la suscripción sola.
+
+### Fase 9 — 2026-12-15
+
+**Hecho.** `/progreso` con los cuatro gráficos de recharts en `src/components/progress/Charts.tsx`, solo con tokens
+del design system y con un tooltip propio (mono y plano) en lugar del de la librería: puntaje diario de 30 días
+(línea que se corta en los días sin hábitos activos en vez de dibujar un cero), puntaje semanal de 12 semanas
+(barras, verdes al llegar al umbral), unidades por semana de cada hábito malo (cubiertas apiladas con las no
+cubiertas, más la línea de ganadas) y tareas completadas por semana. Debajo, la tasa por hábito de los últimos 90
+días con racha y el día de la semana en que flojea, y las métricas de SPEC §6.3 por hábito malo. Las tres pantallas
+de resumen (`/resumen/dia/$fecha`, `/resumen/semana/$semana`, `/resumen/mes/$mes`) comparten marco, muestran el mismo
+texto que llevaría la notificación y navegan al periodo anterior y al siguiente sin pasar del actual.
+
+**Decisiones.** D-047 (una consulta viva y una función pura `buildProgress`), D-048 (las semanas flojas se apagan, no
+se vuelven rojas).
+
+**Estado.** `typecheck`, `lint`, 429 tests en 35 archivos y `pnpm build` en verde. El criterio de aceptación lo
+cubre `src/data/__tests__/summaries.test.tsx`: sobre el fixture de desarrollo (120 días) compara lo que devuelven los
+hooks de las pantallas con `dailySummary`, `weeklyClose`, `monthlySummary`, `weeklyPreview`, `dayScores`, `weekScore`
+y `fulfillmentRate` calculados aparte, y comprueba que las unidades de los hábitos malos cuadran con sus registros.
+Las cuatro rutas responden 200 en el servidor compilado.

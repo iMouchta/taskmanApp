@@ -354,3 +354,17 @@ Contexto: la costumbre es `import webpush from "web-push"`.
 Decisión: comprobado en `node_modules/web-push/src/index.js`, la versión 4 es `"type": "module"` y **no** tiene
 `default`. Se importan `sendNotification`, `setVapidDetails` y `generateVAPIDKeys` por nombre. `tsc` no lo detectaba
 (los tipos declaran un default): lo descubrió el servidor compilado al arrancar.
+
+## D-047 · Una sola consulta viva para la pantalla de progreso (2026-12-15)
+
+Contexto: `/progreso` necesita tendencias, estadísticas por hábito, hábitos malos y tareas. Con un hook por dato
+serían doce `useLiveQuery` recorriendo la base en paralelo cada vez que cambia un registro.
+Decisión: `useProgress` hace una consulta y llama a `buildProgress(today, settings, data)`, una función pura que vive
+en el mismo archivo y se puede testear sin IndexedDB. Ventana de 30 días para la línea diaria, 12 semanas para las
+barras y 90 días para las tasas por hábito.
+
+## D-048 · Las barras flojas se apagan, no se vuelven rojas (2026-12-15)
+
+Contexto: en el puntaje semanal habría sido fácil pintar de `destructive` las semanas bajo el umbral.
+Decisión: el rojo queda reservado para caídas y vencidas (CLAUDE.md). Una semana por debajo del umbral se pinta en
+gris y las que llegan, en verde. El tono de la app no culpa: informa.

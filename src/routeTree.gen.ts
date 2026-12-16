@@ -21,6 +21,8 @@ import { Route as TareasRouteImport } from './routes/tareas'
 import { Route as HabitosIndexRouteImport } from './routes/habitos.index'
 import { Route as HabitosIdRouteImport } from './routes/habitos.$id'
 import { Route as ResumenDiaFechaRouteImport } from './routes/resumen.dia.$fecha'
+import { Route as ResumenMesMesRouteImport } from './routes/resumen.mes.$mes'
+import { Route as ResumenSemanaSemanaRouteImport } from './routes/resumen.semana.$semana'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +84,16 @@ const ResumenDiaFechaRoute = ResumenDiaFechaRouteImport.update({
   path: '/resumen/dia/$fecha',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResumenMesMesRoute = ResumenMesMesRouteImport.update({
+  id: '/resumen/mes/$mes',
+  path: '/resumen/mes/$mes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResumenSemanaSemanaRoute = ResumenSemanaSemanaRouteImport.update({
+  id: '/resumen/semana/$semana',
+  path: '/resumen/semana/$semana',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -96,6 +108,8 @@ export interface FileRoutesByFullPath {
   '/habitos/$id': typeof HabitosIdRoute
   '/habitos/': typeof HabitosIndexRoute
   '/resumen/dia/$fecha': typeof ResumenDiaFechaRoute
+  '/resumen/mes/$mes': typeof ResumenMesMesRoute
+  '/resumen/semana/$semana': typeof ResumenSemanaSemanaRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -110,6 +124,8 @@ export interface FileRoutesByTo {
   '/habitos/$id': typeof HabitosIdRoute
   '/habitos': typeof HabitosIndexRoute
   '/resumen/dia/$fecha': typeof ResumenDiaFechaRoute
+  '/resumen/mes/$mes': typeof ResumenMesMesRoute
+  '/resumen/semana/$semana': typeof ResumenSemanaSemanaRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -125,6 +141,8 @@ export interface FileRoutesById {
   '/habitos/$id': typeof HabitosIdRoute
   '/habitos/': typeof HabitosIndexRoute
   '/resumen/dia/$fecha': typeof ResumenDiaFechaRoute
+  '/resumen/mes/$mes': typeof ResumenMesMesRoute
+  '/resumen/semana/$semana': typeof ResumenSemanaSemanaRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -141,6 +159,8 @@ export interface FileRouteTypes {
     | '/habitos/$id'
     | '/habitos/'
     | '/resumen/dia/$fecha'
+    | '/resumen/mes/$mes'
+    | '/resumen/semana/$semana'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -155,6 +175,8 @@ export interface FileRouteTypes {
     | '/habitos/$id'
     | '/habitos'
     | '/resumen/dia/$fecha'
+    | '/resumen/mes/$mes'
+    | '/resumen/semana/$semana'
   id:
     | '__root__'
     | '/'
@@ -169,6 +191,8 @@ export interface FileRouteTypes {
     | '/habitos/$id'
     | '/habitos/'
     | '/resumen/dia/$fecha'
+    | '/resumen/mes/$mes'
+    | '/resumen/semana/$semana'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -184,6 +208,8 @@ export interface RootRouteChildren {
   HabitosIdRoute: typeof HabitosIdRoute
   HabitosIndexRoute: typeof HabitosIndexRoute
   ResumenDiaFechaRoute: typeof ResumenDiaFechaRoute
+  ResumenMesMesRoute: typeof ResumenMesMesRoute
+  ResumenSemanaSemanaRoute: typeof ResumenSemanaSemanaRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -272,6 +298,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResumenDiaFechaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/resumen/mes/$mes': {
+      id: '/resumen/mes/$mes'
+      path: '/resumen/mes/$mes'
+      fullPath: '/resumen/mes/$mes'
+      preLoaderRoute: typeof ResumenMesMesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/resumen/semana/$semana': {
+      id: '/resumen/semana/$semana'
+      path: '/resumen/semana/$semana'
+      fullPath: '/resumen/semana/$semana'
+      preLoaderRoute: typeof ResumenSemanaSemanaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -288,6 +328,8 @@ const rootRouteChildren: RootRouteChildren = {
   HabitosIdRoute: HabitosIdRoute,
   HabitosIndexRoute: HabitosIndexRoute,
   ResumenDiaFechaRoute: ResumenDiaFechaRoute,
+  ResumenMesMesRoute: ResumenMesMesRoute,
+  ResumenSemanaSemanaRoute: ResumenSemanaSemanaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
