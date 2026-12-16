@@ -12,12 +12,13 @@ import { tasksRepo } from "@/data/repos";
 import type { Category, Task } from "@/domain/schemas";
 import { taskViews } from "@/domain/tasks";
 import { formatLongDate, timeOfDay, type LogicalDate } from "@/domain/time";
+import { isFlagOn } from "@/lib/search-flags";
 
 export const Route = createFileRoute("/tareas")({
   // Atajo del manifest: /tareas?nueva=1 abre la captura rápida enfocada.
   // El parámetro es opcional, así que los enlaces normales no lo llevan.
   validateSearch: (search: Record<string, unknown>): { nueva?: true } =>
-    search.nueva === "1" || search.nueva === true ? { nueva: true } : {},
+    isFlagOn(search.nueva) ? { nueva: true } : {},
   head: () => ({ meta: [{ title: "Flux — Tareas" }] }),
   component: TasksRoute,
 });

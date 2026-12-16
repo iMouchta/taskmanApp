@@ -4,8 +4,8 @@ node_modules/
 dist/
 *.tsbuildinfo
 
-# datos y backups del servidor
-data/
+# datos y backups del servidor (anclado a la raíz: `src/data/` es código)
+/data/
 *.db
 *.db-journal
 *.db-wal
@@ -30,3 +30,4 @@ data/
 
 # prototipo original de Lovable: referencia local, no forma parte del build
 /prototipo/
+/.playwright-data/

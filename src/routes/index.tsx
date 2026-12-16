@@ -22,11 +22,12 @@ import type { HabitDayState } from "@/data/hooks";
 import { blockAt } from "@/domain/habits";
 import type { Block, Category, Habit, Routine, Task } from "@/domain/schemas";
 import { timeOfDay, type LogicalDate } from "@/domain/time";
+import { isFlagOn } from "@/lib/search-flags";
 
 export const Route = createFileRoute("/")({
   // Atajo del manifest: /?caida=1 abre directamente la hoja de caída.
   validateSearch: (search: Record<string, unknown>): { caida?: true } =>
-    search.caida === "1" || search.caida === true ? { caida: true } : {},
+    isFlagOn(search.caida) ? { caida: true } : {},
   head: () => ({
     meta: [
       { title: "Flux — Hoy" },

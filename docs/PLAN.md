@@ -190,14 +190,14 @@ exactamente qué notificaciones se envían y cuáles no.
 
 ## Fase 11 — Onboarding, ajustes, exportar/importar y pulido
 
-- [ ] Onboarding `/bienvenida` (SPEC §11.9) con los hábitos y la recompensa iniciales.
-- [ ] Ajustes completos (SPEC §11.6).
-- [ ] Exportar JSON/CSV, importar JSON con confirmación.
-- [ ] Estados vacíos, nombres largos, 0/50 elementos (SPEC §13.14); revisión de accesibilidad y `prefers-reduced-motion`.
-- [ ] Rendimiento: medir el cálculo del heatmap (< 30 ms para 120 días con CPU ×4 más lenta en DevTools).
-- [ ] Playwright smoke en viewport móvil: onboarding → registrar hábito → caída cubierta → tarea por captura rápida →
+- [x] Onboarding `/bienvenida` (SPEC §11.9) con los hábitos y la recompensa iniciales.
+- [x] Ajustes completos (SPEC §11.6).
+- [x] Exportar JSON/CSV, importar JSON con confirmación.
+- [x] Estados vacíos, nombres largos, 0/50 elementos (SPEC §13.14); revisión de accesibilidad y `prefers-reduced-motion`.
+- [x] Rendimiento: medir el cálculo del heatmap (< 30 ms para 120 días con CPU ×4 más lenta en DevTools).
+- [x] Playwright smoke en viewport móvil: onboarding → registrar hábito → caída cubierta → tarea por captura rápida →
       vaciar mazo → movimiento → offline → volver online.
-- [ ] README del repo actualizado: cómo correr en local, variables, scripts, cómo generar contraseña/VAPID.
+- [x] README del repo actualizado: cómo correr en local, variables, scripts, cómo generar contraseña/VAPID.
 
 **Aceptación**: el smoke pasa; ninguna pantalla muestra texto en inglés; todos los casos de SPEC §13 verificados.
 
@@ -546,3 +546,27 @@ Fase 1 (`monthlySummary().finance`) y ahora se ven también en `/resumen/mes/$me
 de los hooks de la pantalla son exactamente los de `accountBalance`/`totalBalance`, el resumen del mes coincide con
 `monthTotals` e ignora las transferencias, los egresos por categoría suman el egreso total y lo tecleado llega a la
 base como entero. Las dos rutas responden 200 en el servidor compilado.
+
+### Fase 11 — 2026-12-15
+
+**Hecho.** Onboarding `/bienvenida` en seis pasos (nombre, hora de corte y zona, hábitos iniciales con interruptor,
+tiers y tope de la recompensa, moneda y cuentas, permiso de notificaciones), saltable y retomable desde Ajustes;
+una instalación nueva llega ahí sola. Ajustes completos según SPEC §11.6. Exportar JSON (`flux-backup-FECHA.json`) y
+CSV de registros, tareas y movimientos (separador `;` y BOM, para que una hoja de cálculo en español los abra bien);
+importar exige escribir REEMPLAZAR. Casos borde de §13.14 en tests de UI (nombres kilométricos, cero elementos, 50
+tareas, 120 celdas de heatmap, objetivos táctiles de 44 px). Rendimiento del heatmap medido: 3,2 ms de mediana para
+120 días con 8 hábitos, ~13 ms con la CPU ×4 más lenta, frente al presupuesto de 30 ms; el test lo vigila y además
+comprueba que no escale de forma cuadrática. Smoke de Playwright en viewport de Pixel 7 contra la app compilada y su
+servidor. README reescrito: cómo correr, scripts, variables, contraseña, VAPID, instalación en Android y lista de
+verificación manual.
+
+**Tres bugs que solo salieron al correr la app de verdad.** D-051: el service worker recargaba la página en su
+primera instalación y dejaba la base a medio sembrar. D-052: los atajos del manifest llegaban como número y no
+abrían nada. D-053: un toque en un hábito de duración registraba 1 en vez de la meta, así que no se marcaba. Los
+tres están arreglados y cubiertos.
+
+**Y uno peor, de repositorio.** D-054: la regla `data/` del `.gitignore` también excluía `src/data/`, así que toda la
+capa de datos del cliente llevaba sin commitearse desde la Fase 2. Ahora la regla es `/data/` y los 36 archivos
+entran en este commit.
+
+**Estado.** `typecheck`, `lint`, 444 tests en 38 archivos, `pnpm build` y `pnpm e2e` en verde.

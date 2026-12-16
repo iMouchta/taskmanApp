@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import { FocusOverlay } from "@/components/focus/FocusOverlay";
 import { WeekCloseSheet } from "@/components/rewards/WeekCloseSheet";
@@ -62,8 +62,23 @@ export function AppShell({ children, title }: Props) {
         <BottomNav />
       </div>
       <WeekCloseSheet summary={close.summary} onDismiss={close.dismiss} />
+      {settings && settings.onboardingDoneAt === null && <OnboardingRedirect />}
     </div>
   );
+}
+
+/**
+ * Instalación nueva: lleva a la bienvenida una sola vez. Saltarla también marca
+ * el onboarding como hecho, así que de aquí no se vuelve.
+ */
+function OnboardingRedirect() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    void navigate({ to: "/bienvenida" });
+  }, [navigate]);
+
+  return null;
 }
 
 /** Banner discreto: la app sigue funcionando sin sesión (ARCHITECTURE §5.4). */

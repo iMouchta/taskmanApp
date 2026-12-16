@@ -22,6 +22,12 @@ export async function registerServiceWorker(options: {
 }): Promise<ServiceWorkerRegistration | null> {
   if (!serviceWorkerEnabled()) return null;
 
+  // Sin controlador es la primera visita: el worker tomará el control al
+  // activarse (`clients.claim`) y eso dispara `controllerchange`. Recargar ahí
+  // cortaría en seco lo que la app esté haciendo — por ejemplo, la siembra
+  // inicial de la base (D-051). Solo se recarga cuando llega una versión nueva.
+  const hadController = navigator.serviceWorker.controller !== null;
+
   try {
     const registration = await navigator.serviceWorker.register(SW_URL, { scope: "/" });
 
@@ -48,6 +54,7 @@ export async function registerServiceWorker(options: {
 
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController && !updateAccepted) return; // primera instalación
       if (reloading) return;
       reloading = true;
       window.location.reload();
@@ -60,8 +67,14 @@ export async function registerServiceWorker(options: {
   }
 }
 
+/** Se vuelve `true` cuando la persona acepta actualizar: entonces sí se recarga. */
+let updateAccepted = false;
+
 function promptUpdate(worker: ServiceWorker, onUpdate: UpdatePrompt): void {
-  onUpdate(() => worker.postMessage({ type: "SKIP_WAITING" }));
+  onUpdate(() => {
+    updateAccepted = true;
+    worker.postMessage({ type: "SKIP_WAITING" });
+  });
 }
 
 /** Pide a Android que no borre IndexedDB al quedarse sin espacio. */

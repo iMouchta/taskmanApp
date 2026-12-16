@@ -39,7 +39,7 @@ export function HabitDayRow({ state, date, today }: Props) {
       <Link
         to="/habitos/$id"
         params={{ id: habit.id }}
-        className="min-w-0 flex-1 text-sm text-foreground/90"
+        className="min-w-0 flex-1 break-words text-sm text-foreground/90"
       >
         <span className="mr-2 text-foreground/55" aria-hidden="true">
           {habit.emoji}

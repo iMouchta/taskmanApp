@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AjustesRouteImport } from './routes/ajustes'
+import { Route as BienvenidaRouteImport } from './routes/bienvenida'
 import { Route as FinanzasRouteImport } from './routes/finanzas'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ProgresoRouteImport } from './routes/progreso'
@@ -32,6 +33,11 @@ const IndexRoute = IndexRouteImport.update({
 const AjustesRoute = AjustesRouteImport.update({
   id: '/ajustes',
   path: '/ajustes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BienvenidaRoute = BienvenidaRouteImport.update({
+  id: '/bienvenida',
+  path: '/bienvenida',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FinanzasRoute = FinanzasRouteImport.update({
@@ -98,6 +104,7 @@ const ResumenSemanaSemanaRoute = ResumenSemanaSemanaRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ajustes': typeof AjustesRoute
+  '/bienvenida': typeof BienvenidaRoute
   '/finanzas': typeof FinanzasRoute
   '/login': typeof LoginRoute
   '/progreso': typeof ProgresoRoute
@@ -114,6 +121,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ajustes': typeof AjustesRoute
+  '/bienvenida': typeof BienvenidaRoute
   '/finanzas': typeof FinanzasRoute
   '/login': typeof LoginRoute
   '/progreso': typeof ProgresoRoute
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/ajustes': typeof AjustesRoute
+  '/bienvenida': typeof BienvenidaRoute
   '/finanzas': typeof FinanzasRoute
   '/login': typeof LoginRoute
   '/progreso': typeof ProgresoRoute
@@ -149,6 +158,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/ajustes'
+    | '/bienvenida'
     | '/finanzas'
     | '/login'
     | '/progreso'
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/ajustes'
+    | '/bienvenida'
     | '/finanzas'
     | '/login'
     | '/progreso'
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/ajustes'
+    | '/bienvenida'
     | '/finanzas'
     | '/login'
     | '/progreso'
@@ -198,6 +210,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AjustesRoute: typeof AjustesRoute
+  BienvenidaRoute: typeof BienvenidaRoute
   FinanzasRoute: typeof FinanzasRoute
   LoginRoute: typeof LoginRoute
   ProgresoRoute: typeof ProgresoRoute
@@ -226,6 +239,13 @@ declare module '@tanstack/react-router' {
       path: '/ajustes'
       fullPath: '/ajustes'
       preLoaderRoute: typeof AjustesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bienvenida': {
+      id: '/bienvenida'
+      path: '/bienvenida'
+      fullPath: '/bienvenida'
+      preLoaderRoute: typeof BienvenidaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/finanzas': {
@@ -318,6 +338,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AjustesRoute: AjustesRoute,
+  BienvenidaRoute: BienvenidaRoute,
   FinanzasRoute: FinanzasRoute,
   LoginRoute: LoginRoute,
   ProgresoRoute: ProgresoRoute,

@@ -17,11 +17,12 @@ import {
   monthRange,
   type LogicalDate,
 } from "@/domain/time";
+import { isFlagOn } from "@/lib/search-flags";
 
 export const Route = createFileRoute("/finanzas")({
   // Atajo del manifest: /finanzas?nuevo=1 abre la alta rápida.
   validateSearch: (search: Record<string, unknown>): { nuevo?: true } =>
-    search.nuevo === "1" || search.nuevo === true ? { nuevo: true } : {},
+    isFlagOn(search.nuevo) ? { nuevo: true } : {},
   head: () => ({ meta: [{ title: "Flux — Finanzas" }] }),
   component: FinanzasRoute,
 });

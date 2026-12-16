@@ -6,6 +6,7 @@ import { AppShell, type ShellContext } from "@/components/layout/AppShell";
 import { NotificationsCard } from "@/components/settings/NotificationsCard";
 import { Button, Sheet, Stepper, undoToast } from "@/components/ui";
 import { resetLocalData } from "@/data/bootstrap";
+import { buildCsv, CSV_LABELS, type CsvKind } from "@/data/exportCsv";
 import { useSession, useSyncStatus, useTimeSettings, useToday } from "@/data/hooks";
 import { settingsRepo } from "@/data/repos";
 import { logout } from "@/data/session";
@@ -172,6 +173,23 @@ function DataCard() {
   const today = useToday(useTimeSettings());
   const [resetOpen, setResetOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<File | null>(null);
+  const [confirmation, setConfirmation] = useState("");
+
+  const download = (content: string, filename: string, type: string) => {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportCsv = async (kind: CsvKind) => {
+    const content = await buildCsv(kind);
+    download(content, `flux-${kind}-${today ?? "copia"}.csv`, "text/csv;charset=utf-8");
+    setMessage(`${CSV_LABELS[kind]} en CSV descargados.`);
+  };
 
   const exportData = async () => {
     try {
@@ -180,15 +198,11 @@ function DataCard() {
         setMessage(response.status === 401 ? "Inicia sesión para exportar." : "No se pudo exportar.");
         return;
       }
-      const blob = new Blob([JSON.stringify(await response.json(), null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `flux-${today ?? "copia"}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
+      download(
+        JSON.stringify(await response.json(), null, 2),
+        `flux-backup-${today ?? "copia"}.json`,
+        "application/json",
+      );
       setMessage("Copia descargada.");
     } catch {
       setMessage("Sin conexión con el servidor.");
@@ -197,6 +211,7 @@ function DataCard() {
 
   const importData = async (file: File) => {
     try {
+      setPendingImport(null);
       const parsed = JSON.parse(await file.text()) as { tables?: unknown };
       const response = await fetch("/api/import", {
         method: "POST",
@@ -224,8 +239,13 @@ function DataCard() {
 
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => void exportData()}>
-          Exportar
+          Exportar JSON
         </Button>
+        {(Object.keys(CSV_LABELS) as CsvKind[]).map((kind) => (
+          <Button key={kind} variant="ghost" size="sm" onClick={() => void exportCsv(kind)}>
+            CSV · {CSV_LABELS[kind]}
+          </Button>
+        ))}
         <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-white/10 px-3 text-xs text-foreground/80">
           Importar
           <input
@@ -234,7 +254,10 @@ function DataCard() {
             className="sr-only"
             onChange={(event) => {
               const file = event.target.files?.[0];
-              if (file) void importData(file);
+              if (file) {
+                setConfirmation("");
+                setPendingImport(file);
+              }
             }}
           />
         </label>
@@ -277,6 +300,45 @@ function DataCard() {
           Úsalo si algo quedó raro en este teléfono. Lo que no se haya subido todavía se pierde.
         </p>
       </Sheet>
+
+      <Sheet
+        open={pendingImport !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingImport(null);
+        }}
+        title="Reemplazar todos los datos"
+        description="La copia sustituye lo que hay en el servidor."
+        footer={
+          <div className="flex gap-2">
+            <Button size="block" variant="ghost" onClick={() => setPendingImport(null)}>
+              Cancelar
+            </Button>
+            <Button
+              size="block"
+              variant="destructive"
+              disabled={confirmation.trim().toUpperCase() !== "REEMPLAZAR"}
+              onClick={() => {
+                const file = pendingImport;
+                if (file) void importData(file);
+              }}
+            >
+              Reemplazar
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-xs leading-relaxed text-foreground/80">
+          Vas a importar <span className="text-foreground">{pendingImport?.name}</span>. Todo lo
+          que haya ahora se reemplaza. Para confirmar, escribe REEMPLAZAR.
+        </p>
+        <input
+          value={confirmation}
+          onChange={(event) => setConfirmation(event.target.value)}
+          aria-label="Escribe REEMPLAZAR para confirmar"
+          placeholder="REEMPLAZAR"
+          className="mt-4 min-h-11 w-full rounded-lg border border-white/10 bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground"
+        />
+      </Sheet>
     </section>
   );
 }
@@ -289,6 +351,12 @@ function About() {
         App personal de hábitos, recompensas, tareas y finanzas. Funciona sin conexión; sincroniza
         con tu propio servidor cuando lo alcanza.
       </p>
+      <Link
+        to="/bienvenida"
+        className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-white/10 px-3 text-xs text-foreground/80"
+      >
+        Repasar la bienvenida
+      </Link>
     </section>
   );
 }

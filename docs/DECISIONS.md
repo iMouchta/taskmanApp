@@ -382,3 +382,36 @@ un `float`. `parseAmount` se queda para la caja del saldo inicial y para la impo
 Contexto: SPEC §10 pide tarjetas de cuentas con saldo, pero no dice dónde se editan.
 Decisión: tocar la fila de una cuenta abre su hoja de edición, y el botón "Nueva cuenta" vive bajo la lista. Sin
 menú contextual ni pantalla aparte: son dos o tres cuentas, no un plan contable.
+
+## D-051 · El service worker no recarga en su primera instalación (2026-12-15)
+
+Contexto: el smoke de Playwright destapó que una instalación nueva se quedaba con la base a medio sembrar: ajustes y
+una categoría, nada más.
+Causa: el worker llama a `clients.claim()` al activarse, eso dispara `controllerchange`, y el manejador recargaba la
+página — justo encima de la siembra inicial. Al recargar, `seedIfEmpty` veía los ajustes ya creados y se daba por
+hecho.
+Decisión doble: el registro solo recarga cuando había controlador antes o cuando la persona aceptó una actualización;
+y `seedIfEmpty` marca el final con `META_KEYS.seededAt` y salta uno a uno lo que ya existe, así una siembra
+interrumpida se completa en el siguiente arranque. Cualquiera de los dos arreglos bastaba; los dos juntos dejan el
+arranque a prueba de cortes.
+
+## D-052 · Los atajos del manifest llegan como número (2026-12-15)
+
+Contexto: `/finanzas?nuevo=1` no abría la hoja.
+Causa: el router de TanStack parsea el valor de búsqueda, así que `nuevo` llega como `1` (número), no como `"1"`.
+Decisión: `src/lib/search-flags.ts` con `isFlagOn`, que acepta `1`, `"1"`, `true` y `"true"`, usado por los tres
+atajos (`?nueva=1`, `?caida=1`, `?nuevo=1`).
+
+## D-053 · Un toque en la casilla registra la meta del día (2026-12-15)
+
+Contexto: marcar "Leer" (duración, meta 10 min) escribía `value: 1`, así que el día quedaba al 10 % y la casilla no
+se marcaba.
+Decisión: `logsRepo.toggle` escribe lo que vale un cumplimiento completo según la medida vigente ese día —
+`targetMin`, `target` o 1—. Un toque significa "cumplido"; para registrar una parte está la hoja de valor y fecha.
+
+## D-054 · `/data/` en `.gitignore`, anclado a la raíz (2026-12-15)
+
+Contexto: la regla `data/` ignoraba también `src/data/`, de modo que toda la capa de datos del cliente (Dexie, repos,
+outbox, hooks, sync y siembra) nunca llegó a ningún commit, desde la Fase 2.
+Decisión: anclarla a `/data/`, que es lo que de verdad se quería excluir (`FLUX_DATA_DIR`). Lección: comprobar
+`git status` por nombre de archivo y no solo por carpeta antes de cerrar una fase.
