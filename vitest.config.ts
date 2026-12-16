@@ -29,6 +29,7 @@ export default defineConfig({
             "src/routes/**/*.test.tsx",
             "src/data/**/*.test.tsx",
             "src/hooks/**/*.test.ts?(x)",
+            "src/pwa/**/*.test.ts?(x)",
           ],
           setupFiles: ["./tests/setup-ui.ts"],
         },

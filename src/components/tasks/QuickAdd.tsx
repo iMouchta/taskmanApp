@@ -13,6 +13,8 @@ type Props = {
   habits: Habit[];
   /** Se llama con el título cuando conviene proponer un hábito. */
   onSuggestHabit: (title: string) => void;
+  /** El atajo "Nueva tarea" del manifest abre la app aquí. */
+  autoFocus?: boolean;
 };
 
 /** Prefijo solo donde la etiqueta del parser no se explica sola. */
@@ -24,7 +26,7 @@ const CHIP_PREFIX: Partial<Record<string, string>> = {
 };
 
 /** Captura rápida con chips de los tokens reconocidos (SPEC §8.2). */
-export function QuickAdd({ today, categories, habits, onSuggestHabit }: Props) {
+export function QuickAdd({ today, categories, habits, onSuggestHabit, autoFocus }: Props) {
   const [text, setText] = useState("");
   const parsed = useMemo(
     () => parseQuickAdd(text, { today, categories }),
@@ -60,6 +62,7 @@ export function QuickAdd({ today, categories, habits, onSuggestHabit }: Props) {
           onKeyDown={(event) => {
             if (event.key === "Enter") void save();
           }}
+          autoFocus={autoFocus}
           placeholder="Llamar al dentista mañana !vie 30m #sal"
           aria-label="Nueva tarea"
           className="min-h-11 flex-1 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-sm text-foreground placeholder:text-muted-foreground"

@@ -142,12 +142,12 @@ la conexión; borrar IndexedDB y volver a entrar recupera todos los datos desde 
 
 ## Fase 7 — PWA
 
-- [ ] Manifest, iconos (`scripts/gen-icons.ts`), `theme-color`, `color-scheme`.
-- [ ] Service worker (ARCHITECTURE §7.2) + `scripts/build-sw.ts` integrado en `build`.
-- [ ] Flujo de actualización con toast; registro solo en producción (o con `VITE_ENABLE_SW=1`).
-- [ ] `storage.persist()`, prompt de instalación propio, atajos del manifest funcionando (`?nueva=1`, `?caida=1`…).
-- [ ] Ajustes de "app nativa" (ARCHITECTURE §7.3).
-- [ ] Background Sync del outbox desde el SW.
+- [x] Manifest, iconos (`scripts/gen-icons.ts`), `theme-color`, `color-scheme`.
+- [x] Service worker (ARCHITECTURE §7.2) + `scripts/build-sw.ts` integrado en `build`.
+- [x] Flujo de actualización con toast; registro solo en producción (o con `VITE_ENABLE_SW=1`).
+- [x] `storage.persist()`, prompt de instalación propio, atajos del manifest funcionando (`?nueva=1`, `?caida=1`…).
+- [x] Ajustes de "app nativa" (ARCHITECTURE §7.3).
+- [x] Background Sync del outbox desde el SW.
 
 **Aceptación**: Lighthouse PWA/installable sin errores; con la red cortada, abrir la app instalada carga y permite
 registrar; al volver la red, sincroniza sola.
@@ -458,3 +458,28 @@ servidos con `cache-control: immutable`.
 
 **Pendiente.** La aceptación con dos perfiles de navegador queda para la verificación manual. Background Sync en el
 service worker llega con la PWA (Fase 7) y el scheduler de avisos, en la Fase 8.
+
+### Fase 7 — 2026-12-15
+
+**Hecho.** `public/manifest.webmanifest` con nombre, `start_url`, `display: standalone`, colores del design system
+(`#070707`, el negro real de `oklch(0.07 0 0)`) y los cuatro atajos; iconos generados con `scripts/gen-icons.ts`
+(monograma "f" con el punto de acento, 192, 512 y maskable con 20 % de margen). Service worker propio
+(`src/pwa/sw.ts`): navegaciones con red primero y 3 s de margen antes de caer al shell cacheado, `/assets`, iconos y
+fuentes con caché primero, `/api/*` siempre por red, limpieza de cachés viejas al activar y página mínima de respaldo.
+`scripts/build-sw.ts` lo compila con esbuild dentro de `pnpm build` y calcula la versión por hash del contenido. El
+registro (`src/pwa/register.ts`) solo actúa en producción o con `VITE_ENABLE_SW=1`, avisa con un toast "Nueva versión
+disponible · Actualizar" que hace `SKIP_WAITING` y recarga, y escucha el mensaje de Background Sync para disparar el
+motor de sync. Prompt de instalación propio (`src/pwa/install.ts`) y tarjeta "La app" en Ajustes con instalar,
+`storage.persist()` y el espacio ocupado. Atajos funcionando: `/tareas?nueva=1` enfoca la captura rápida y `/?caida=1`
+abre la hoja de caída. CSS de app nativa: `overscroll-behavior: none`, sin resaltado de toque, `touch-action:
+manipulation`, `user-select: none` en controles y campos con 16 px mínimo.
+
+**Decisiones.** D-042 (SW propio con esbuild en vez de `vite-plugin-pwa`), D-043 (el Background Sync avisa a la app en
+lugar de escribir en Dexie desde el worker).
+
+**Estado.** `typecheck`, `lint`, 400 tests en 32 archivos y `pnpm build` en verde (la build genera `sw.js` con 32
+recursos en precache). Comprobado con el servidor en el puerto 3178: manifest, `sw.js`, iconos y la ruta del atajo se
+sirven con el tipo correcto, y el shell lleva `theme-color` y el enlace al manifest.
+
+**Pendiente.** Lighthouse y la prueba real de instalación y modo avión quedan para la verificación manual en el
+teléfono.

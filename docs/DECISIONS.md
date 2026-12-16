@@ -312,3 +312,21 @@ cliente.
 Decisión: `runServerWeeklyClose` se llama al final de cada `/api/sync`. Como el grant tiene id determinista y el upsert
 respeta `updatedAt`, da igual quién cierre primero: hay un solo registro. En la Fase 8 el mismo módulo se cuelga del
 tick del minuto.
+
+## D-042 · Service worker propio con esbuild, sin `vite-plugin-pwa` (2026-12-15)
+
+Contexto: ARCHITECTURE §7.2 dejaba abierto usar Serwist o `vite-plugin-pwa` si encajaban con esta versión de Vite y
+Start. La build de Start ya es particular (cliente + entry `fetch`), y el SW necesita solo tres estrategias y el
+`postMessage` de actualización.
+Decisión: `src/pwa/sw.ts` compilado con esbuild en `scripts/build-sw.ts`, que corre dentro de `pnpm build`. El script
+recorre `dist/client`, arma la lista de precache (32 recursos: shell, assets con hash, fuentes, iconos y manifest) y
+calcula la versión con un hash del contenido, así que una build idéntica no fuerza actualización. Una dependencia
+menos y nada que adaptar cuando Start cambie su salida.
+
+## D-043 · El Background Sync del SW solo avisa a la app (2026-12-15)
+
+Contexto: el plan proponía que el SW empujara el outbox escribiendo en Dexie desde el worker.
+Decisión: en el evento `sync`, el worker manda `{ type: "FLUX_SYNC" }` a las ventanas abiertas y la app ejecuta su
+motor, que ya sabe de transacciones, cursor y conflictos. Dos escritores sobre la misma base IndexedDB no aportan nada
+aquí (es un solo usuario) y sí abren la puerta a carreras. Si no hay ninguna ventana, la sync ocurre al abrir la app,
+que es cuando el cambio importa.

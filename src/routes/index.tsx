@@ -24,6 +24,9 @@ import type { Block, Category, Habit, Routine, Task } from "@/domain/schemas";
 import { timeOfDay, type LogicalDate } from "@/domain/time";
 
 export const Route = createFileRoute("/")({
+  // Atajo del manifest: /?caida=1 abre directamente la hoja de caída.
+  validateSearch: (search: Record<string, unknown>): { caida?: true } =>
+    search.caida === "1" || search.caida === true ? { caida: true } : {},
   head: () => ({
     meta: [
       { title: "Flux — Hoy" },
@@ -37,7 +40,8 @@ export const Route = createFileRoute("/")({
 });
 
 function TodayRoute() {
-  return <AppShell>{(context) => <Today {...context} />}</AppShell>;
+  const { caida } = Route.useSearch();
+  return <AppShell>{(context) => <Today {...context} openFall={caida === true} />}</AppShell>;
 }
 
 const BLOCK_LABEL: Record<Block, string> = {
@@ -46,7 +50,7 @@ const BLOCK_LABEL: Record<Block, string> = {
   night: "Noche",
 };
 
-function Today({ settings, time, today }: ShellContext) {
+function Today({ settings, time, today, openFall }: ShellContext & { openFall: boolean }) {
   const states = useHabitsForDay(today, time);
   const routines = useRoutines();
   const restDays = useRestDays();
@@ -56,12 +60,16 @@ function Today({ settings, time, today }: ShellContext) {
 
   const [restOpen, setRestOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [fallHabit, setFallHabit] = useState<Habit | null>(null);
 
   const isRest = (restDays ?? []).some((day) => day.date === today);
   const currentBlock = blockAt(timeOfDay(now, time.timezone), settings.blockBounds);
 
   const builds = (states ?? []).filter((state) => state.habit.polarity === "build");
   const quits = (states ?? []).filter((state) => state.habit.polarity === "quit");
+
+  // El atajo abre la caída del primer hábito malo en cuanto hay datos.
+  const shortcutHabit = openFall && fallHabit === null ? (quits[0]?.habit ?? null) : null;
 
   const nowRoutine = (routines ?? []).find((routine) => routine.block === currentBlock) ?? null;
   const nowStates = nowRoutine
@@ -141,6 +149,17 @@ function Today({ settings, time, today }: ShellContext) {
           </Button>
         </div>
       </section>
+
+      {(fallHabit ?? shortcutHabit) && (
+        <FallSheet
+          habit={(fallHabit ?? shortcutHabit)!}
+          today={today}
+          open
+          onOpenChange={(open) => {
+            if (!open) setFallHabit(null);
+          }}
+        />
+      )}
 
       <RestDaySheet
         today={today}

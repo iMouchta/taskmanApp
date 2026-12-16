@@ -143,6 +143,28 @@
     font-feature-settings: "ss01", "cv11";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* Detalles de "app nativa" en Android (ARCHITECTURE §7.3). */
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  a,
+  [role="button"],
+  label,
+  select {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"],
+  nav,
+  label {
+    user-select: none;
+  }
+  /* Android hace zoom en los campos con fuente menor de 16 px. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
   }
 }
 

@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { Toaster } from "../components/ui";
 import { useBootstrap } from "../data/bootstrap";
+import { usePwa } from "../pwa/usePwa";
 import { reportError } from "../lib/report-error";
 import appCss from "../styles.css?url";
 
@@ -81,7 +82,7 @@ export const Route = createRootRoute({
         name: "viewport",
         content: "width=device-width, initial-scale=1, viewport-fit=cover",
       },
-      { name: "theme-color", content: "#121212" },
+      { name: "theme-color", content: "#070707" },
       { name: "color-scheme", content: "dark" },
       { title: "Flux" },
       {
@@ -89,7 +90,12 @@ export const Route = createRootRoute({
         content: "Hábitos, recompensas, tareas y finanzas. Uso personal, sin conexión.",
       },
     ],
-    links: [{ rel: "stylesheet", href: appCss }],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/icons/icon-192.png" },
+    ],
   }),
 
   shellComponent: RootShell,
@@ -115,6 +121,8 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   // Siembra la base local la primera vez; no bloquea el render.
   useBootstrap();
+  // Service worker, avisos de versión nueva y prompt de instalación.
+  usePwa();
 
   // Las rutas anidadas se renderizan aquí: quitar <Outlet /> rompe toda la app.
   return (

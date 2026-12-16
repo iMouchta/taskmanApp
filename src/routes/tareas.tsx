@@ -14,6 +14,10 @@ import { taskViews } from "@/domain/tasks";
 import { formatLongDate, timeOfDay, type LogicalDate } from "@/domain/time";
 
 export const Route = createFileRoute("/tareas")({
+  // Atajo del manifest: /tareas?nueva=1 abre la captura rápida enfocada.
+  // El parámetro es opcional, así que los enlaces normales no lo llevan.
+  validateSearch: (search: Record<string, unknown>): { nueva?: true } =>
+    search.nueva === "1" || search.nueva === true ? { nueva: true } : {},
   head: () => ({ meta: [{ title: "Flux — Tareas" }] }),
   component: TasksRoute,
 });
@@ -28,10 +32,15 @@ const SEGMENTS: Array<{ value: Segment; label: string }> = [
 ];
 
 function TasksRoute() {
-  return <AppShell title="Tareas">{(context) => <Tasks {...context} />}</AppShell>;
+  const { nueva } = Route.useSearch();
+  return (
+    <AppShell title="Tareas">
+      {(context) => <Tasks {...context} autoFocus={nueva === true} />}
+    </AppShell>
+  );
 }
 
-function Tasks({ time, today }: ShellContext) {
+function Tasks({ time, today, autoFocus }: ShellContext & { autoFocus: boolean }) {
   const tasks = useTasks();
   const categories = useCategories();
   const habits = useHabits();
@@ -58,6 +67,7 @@ function Tasks({ time, today }: ShellContext) {
         categories={categories ?? []}
         habits={habits ?? []}
         onSuggestHabit={setSuggested}
+        autoFocus={autoFocus}
       />
 
       <nav className="flex gap-1.5" aria-label="Vistas de tareas">

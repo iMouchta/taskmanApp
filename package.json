@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "vite build && tsx scripts/build-sw.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -16,7 +16,8 @@
     "flux:vapid": "tsx scripts/gen-vapid.ts",
     "flux:backup": "tsx scripts/backup.ts",
     "flux:icons": "tsx scripts/gen-icons.ts",
-    "start": "node scripts/serve.mjs"
+    "start": "node scripts/serve.mjs",
+    "build:app": "vite build"
   },
   "dependencies": {
     "@date-fns/tz": "1.5.0",

@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { AppCard } from "@/components/layout/AppCard";
 import { AppShell, type ShellContext } from "@/components/layout/AppShell";
 import { Button, Sheet, Stepper, undoToast } from "@/components/ui";
 import { resetLocalData } from "@/data/bootstrap";
@@ -32,6 +33,7 @@ function SettingsScreen({ settings }: ShellContext) {
   return (
     <div className="flex flex-col gap-6">
       <SyncCard />
+      <AppCard />
       <DayCard settings={settings} />
       <DataCard />
       <About />
