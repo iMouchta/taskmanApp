@@ -255,3 +255,26 @@ Decisión: `recloseWeekOf({ date, today })` se llama después de escribir o borr
 caída, borrar del historial). No hace nada si la fecha es de la semana en curso o de una semana aún no cerrada, y lee
 los ajustes de la base si no se los pasan. El grant se sobrescribe con su id determinista, así que el saldo puede
 quedar negativo y se muestra como "debes N", sin ocultarlo.
+
+## D-035 · El mazo se arma al entrar y vive en un reducer hijo (2026-12-15)
+
+Contexto: `eslint-plugin-react-hooks` v7 prohíbe `setState` dentro de un efecto, que es como se inicializaría el mazo
+cuando Dexie responde. Rearmarlo en cada render tampoco sirve: la tarjeta de arriba cambiaría sola mientras se revisa.
+Decisión: `/revision` calcula las tarjetas cuando los datos están listos y las pasa como **estado inicial** a un
+componente hijo (`DeckScreen`) que las guarda en `useReducer(deckReducer, cards, initialDeck)`. El mazo queda fijo
+mientras dura la revisión; para rehacerlo basta volver a entrar.
+
+## D-036 · Los gestos se implementan con Pointer Events, sin `@use-gesture/react` (2026-12-15)
+
+Contexto: el swipe de las filas de tareas y el mazo necesitan umbral por distancia (30 %) y por velocidad (0,5 px/ms),
+rotación proporcional y captura del puntero. Nada de eso pide una librería.
+Decisión: Pointer Events nativos con `setPointerCapture`, la medida del elemento guardada en estado (nunca en un ref
+leído durante el render) y los keyframes `[data-swipe="…"]` que ya estaban en `styles.css`. Se añadió el caso
+`prefers-reduced-motion`: fundido sin vuelo ni rotación.
+
+## D-037 · El temporizador guarda instantes, no un contador (2026-12-15)
+
+Contexto: Android puede matar la app con el temporizador corriendo (SPEC §11.8).
+Decisión: `meta.focusTimer` guarda `startedAt`, `elapsedBefore` y `pausedAt`; `src/domain/timer.ts` calcula lo que
+queda a partir del "ahora" que recibe. Reabrir la app recupera la cuenta exacta sin haber corrido ningún intervalo, y
+pausar o terminar antes registra los minutos reales.

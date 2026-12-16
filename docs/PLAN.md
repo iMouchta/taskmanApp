@@ -109,13 +109,13 @@ tests de `scoring`.
 
 ## Fase 5 — Tareas, Revisión rápida y Temporizador
 
-- [ ] `/tareas` con captura rápida (chips de tokens reconocidos), segmentos, hoja de detalle con subtareas.
-- [ ] Swipe horizontal en filas (→ completar, ← mañana) con deshacer.
-- [ ] Tareas en Hoy (vencidas + línea de tiempo).
-- [ ] Sugerencia "¿Se repite? Créalo como hábito" con conversión.
-- [ ] `/revision`: mazo según SPEC §11.7 (gestos, umbrales, botones, vibración, deshacer, reduced motion, pantalla final).
+- [x] `/tareas` con captura rápida (chips de tokens reconocidos), segmentos, hoja de detalle con subtareas.
+- [x] Swipe horizontal en filas (→ completar, ← mañana) con deshacer.
+- [x] Tareas en Hoy (vencidas + línea de tiempo).
+- [x] Sugerencia "¿Se repite? Créalo como hábito" con conversión.
+- [x] `/revision`: mazo según SPEC §11.7 (gestos, umbrales, botones, vibración, deshacer, reduced motion, pantalla final).
       La lógica del mazo (orden, acciones, deshacer) en un reducer puro con tests.
-- [ ] Temporizador de enfoque (SPEC §11.8) que sobrevive a que se cierre la app.
+- [x] Temporizador de enfoque (SPEC §11.8) que sobrevive a que se cierre la app.
 
 **Aceptación**: en un viewport de 390×844 con emulación táctil, se puede vaciar un mazo de 10 elementos solo con gestos
 y deshacer cualquiera de las acciones.
@@ -406,3 +406,27 @@ D-034 (`recloseWeekOf` tras editar el pasado).
 (`src/data/__tests__/weeklyClose.test.ts`), incluido "reabrir la app el lunes cinco veces no duplica el grant".
 
 **Pendiente.** La notificación de cierre (SPEC §9) llega en la Fase 8; el cierre en el servidor, en la Fase 7.
+
+### Fase 5 — 2026-12-15
+
+**Hecho.** `/tareas` con captura rápida (chips de los tokens reconocidos y aviso de lo que no se entendió), los cuatro
+segmentos del SPEC §8.3 (Hoy, Próximas con agenda de 7 días y "Más adelante", Bandeja, Hechas con buscador y reabrir) y
+hoja de detalle con plazo, hora, estimación, prioridad, categoría, subtareas y acciones (empezar con temporizador,
+mañana, completar, descartar, eliminar), todas con deshacer. Filas con deslizamiento horizontal (→ completar, ←
+mañana) usando los umbrales del SPEC §11.7 y vibración al confirmar. Hoy muestra las tareas del día como línea de
+tiempo (con hora) más la lista por prioridad, con las vencidas marcadas. Sugerencia "¿Se repite? Créalo como hábito"
+que abre el formulario de hábito con el título. `/revision`: mazo con tres tarjetas, arrastre en cuatro direcciones con
+etiqueta y tinte, rotación proporcional (máx. 14°), botones equivalentes, deshacer por toast y botón "Deshacer último",
+y pantalla final con el puntaje del día. Temporizador de enfoque persistido en `meta.focusTimer`, visible sobre la
+navegación, con pausar, reanudar, terminar y registro al acabar (minutos en un hábito, "¿completaste la tarea?" en una
+tarea).
+
+**Decisiones.** D-035 (el mazo se arma al entrar y vive en un reducer hijo), D-036 (gestos con Pointer Events y
+`prefers-reduced-motion` en los keyframes), D-037 (el temporizador guarda instantes).
+
+**Estado.** `typecheck`, `lint` y `build` en verde; 352 tests en 26 archivos. Nuevos módulos de dominio con tests:
+`src/domain/deck.ts` (orden del mazo, gestos habilitados, saltar y deshacer) y `src/domain/timer.ts`. Cobertura del
+dominio: 95,41 % sentencias / 87,39 % ramas / 97,81 % funciones / 99,16 % líneas.
+
+**Pendiente.** Verificar a mano en 390×844 con emulación táctil que un mazo de 10 elementos se vacía solo con gestos y
+que cada acción se deshace.

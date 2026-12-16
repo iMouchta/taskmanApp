@@ -7,11 +7,20 @@ import { HabitLogSheet } from "@/components/habits/HabitLogSheet";
 import { QuitHabitRow } from "@/components/habits/QuitHabitRow";
 import { RestDaySheet } from "@/components/habits/RestDaySheet";
 import { AppShell, type ShellContext } from "@/components/layout/AppShell";
+import { TaskDetailSheet } from "@/components/tasks/TaskDetailSheet";
+import { TaskRow } from "@/components/tasks/TaskRow";
 import { Button, Sheet } from "@/components/ui";
-import { useHabitsForDay, useNow, useRestDays, useRoutines, useTaskViews } from "@/data/hooks";
+import {
+  useCategories,
+  useHabitsForDay,
+  useNow,
+  useRestDays,
+  useRoutines,
+  useTaskViews,
+} from "@/data/hooks";
 import type { HabitDayState } from "@/data/hooks";
 import { blockAt } from "@/domain/habits";
-import type { Block, Habit, Routine, Task } from "@/domain/schemas";
+import type { Block, Category, Habit, Routine, Task } from "@/domain/schemas";
 import { timeOfDay, type LogicalDate } from "@/domain/time";
 
 export const Route = createFileRoute("/")({
@@ -42,6 +51,7 @@ function Today({ settings, time, today }: ShellContext) {
   const routines = useRoutines();
   const restDays = useRestDays();
   const views = useTaskViews(today);
+  const categories = useCategories();
   const now = useNow(60_000);
 
   const [restOpen, setRestOpen] = useState(false);
@@ -107,7 +117,13 @@ function Today({ settings, time, today }: ShellContext) {
         </section>
       )}
 
-      <TodayTasks tasks={views?.today ?? []} loading={views === undefined} />
+      <TodayTasks
+        tasks={views?.today ?? []}
+        loading={views === undefined}
+        today={today}
+        nowTime={timeOfDay(now, time.timezone)}
+        categories={categories ?? []}
+      />
 
       <section className="flex flex-col gap-2">
         <Link
@@ -213,8 +229,30 @@ function HabitsByRoutine({
   );
 }
 
-/** Tareas de hoy: vencidas arriba. La pantalla completa llega en la Fase 5. */
-function TodayTasks({ tasks, loading }: { tasks: Task[]; loading: boolean }) {
+/**
+ * Tareas de hoy (SPEC §8.3): vencidas arriba, luego la línea de tiempo de las
+ * que tienen hora y el resto por prioridad.
+ */
+function TodayTasks({
+  tasks,
+  loading,
+  today,
+  nowTime,
+  categories,
+}: {
+  tasks: Task[];
+  loading: boolean;
+  today: LogicalDate;
+  nowTime: string | null;
+  categories: Category[];
+}) {
+  const [open, setOpen] = useState<Task | null>(null);
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const current = open ? (tasks.find((task) => task.id === open.id) ?? open) : null;
+
+  const timed = tasks.filter((task) => task.startTime !== null);
+  const untimed = tasks.filter((task) => task.startTime === null);
+
   return (
     <section>
       <SectionTitle label="Tareas de hoy" hint={loading ? "…" : `${tasks.length}`} />
@@ -226,26 +264,53 @@ function TodayTasks({ tasks, loading }: { tasks: Task[]; loading: boolean }) {
           </Link>
         </p>
       ) : (
-        <ul className="space-y-2">
-          {tasks.map((task) => (
-            <li
-              key={task.id}
-              className="flex items-center gap-3 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2"
-            >
-              <span className="w-12 shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                {task.startTime ?? "—"}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-sm text-foreground/90">
-                {task.title}
-              </span>
-              {task.dueDate && task.dueDate < task.scheduledDate! && (
-                <span className="shrink-0 text-[10px] uppercase tracking-widest text-destructive">
-                  vencida
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-4">
+          {timed.length > 0 && (
+            <ol className="flex flex-col gap-2">
+              {timed.map((task) => (
+                <li key={task.id} className="flex items-start gap-3">
+                  <span className="w-12 shrink-0 pt-3 text-[11px] tabular-nums text-muted-foreground">
+                    {task.startTime}
+                  </span>
+                  <ul className="min-w-0 flex-1">
+                    <TaskRow
+                      task={task}
+                      today={today}
+                      nowTime={nowTime}
+                      category={task.categoryId ? (byId.get(task.categoryId) ?? null) : null}
+                      onOpen={() => setOpen(task)}
+                    />
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {untimed.length > 0 && (
+            <ul className="flex flex-col gap-2">
+              {untimed.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  today={today}
+                  nowTime={nowTime}
+                  category={task.categoryId ? (byId.get(task.categoryId) ?? null) : null}
+                  onOpen={() => setOpen(task)}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {current && (
+        <TaskDetailSheet
+          task={current}
+          today={today}
+          categories={categories}
+          open={current !== null}
+          onOpenChange={(value) => !value && setOpen(null)}
+        />
       )}
     </section>
   );

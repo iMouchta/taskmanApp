@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
+import { FocusOverlay } from "@/components/focus/FocusOverlay";
 import { WeekCloseSheet } from "@/components/rewards/WeekCloseSheet";
 import { Sheet } from "@/components/ui";
 import {
@@ -50,6 +51,7 @@ export function AppShell({ children, title }: Props) {
           <>
             <Header settings={settings} time={time} today={today} title={title} />
             <main className="flex-1 px-5 pb-28 pt-2">{children({ settings, time, today })}</main>
+            <FocusOverlay today={today} />
           </>
         ) : (
           <Skeleton />
