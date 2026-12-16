@@ -1,26 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  CATEGORIES,
-  HABITS,
-  ROUTINES,
-  TASKS,
-  USER,
-  buildHabitHistory,
-  type Task,
-  type TaskStatus,
-} from "@/lib/mock-data";
+
 import { HabitHeatmap } from "@/components/habit-heatmap";
+import { useBootstrap } from "@/data/bootstrap";
 import {
-  formatDay,
-  getCategory,
-  isoUtc,
-  priorityLabel,
-  statusLabel,
-  todayIsoUtc,
-  toneClasses,
-} from "@/lib/task-utils";
+  useAccountBalances,
+  useCategories,
+  useDayScore,
+  useDayScores,
+  useGlobalStreak,
+  useHabitDayScores,
+  useHabits,
+  useHabitsForDay,
+  useRewardStates,
+  useRoutines,
+  useSettings,
+  useTasks,
+  useTimeSettings,
+  useToday,
+  useWeekScore,
+  type HabitDayState,
+} from "@/data/hooks";
+import { logsRepo, tasksRepo } from "@/data/repos";
+import type { Category, Routine, Task, TaskPriority, TaskStatus } from "@/domain/schemas";
+import type { DayScore } from "@/domain/scoring";
+import { formatAmount } from "@/domain/money";
+import {
+  addDays,
+  eachDay,
+  formatLongDate,
+  formatWeekday,
+  weekId as weekIdOf,
+  type LogicalDate,
+  type TimeSettings,
+} from "@/domain/time";
+import { getCategory, priorityLabel, statusLabel, toneClasses } from "@/lib/task-utils";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -45,81 +60,135 @@ export const Route = createFileRoute("/")({
 type Tab = "today" | "calendar" | "routines" | "search" | "me";
 
 function App() {
+  useBootstrap();
+
+  const settings = useSettings();
+  const time = useTimeSettings();
+  const today = useToday(time);
+  const tasks = useTasks();
+  const categories = useCategories();
+
   const [tab, setTab] = useState<Tab>("today");
-  const [tasks, setTasks] = useState<Task[]>(TASKS);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [showTimer, setShowTimer] = useState<string | null>(null);
-  const [showVoice, setShowVoice] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
 
-  const updateStatus = (id: string, status: TaskStatus) =>
-    setTasks((t) => t.map((x) => (x.id === id ? { ...x, status } : x)));
+  // Mientras Dexie responde (primer arranque) se muestra el esqueleto, no un
+  // spinner bloqueante: la app nunca espera a la red (CLAUDE.md regla 6).
+  if (!settings || !time || !today || tasks === undefined || categories === undefined) {
+    return <Booting />;
+  }
 
-  const addTask = (t: Task) => setTasks((all) => [t, ...all]);
+  const openTask = tasks.find((task) => task.id === openTaskId) ?? null;
+  const timerTask = tasks.find((task) => task.id === showTimer) ?? null;
+  const name = settings.displayName.trim() || "tú";
 
-  const openTask = tasks.find((t) => t.id === openTaskId) ?? null;
+  const setStatus = (id: string, status: TaskStatus) => {
+    if (status === "completed") void tasksRepo.complete(id);
+    else if (status === "in_progress") void tasksRepo.start(id);
+    else if (status === "discarded") void tasksRepo.discard(id);
+    else void tasksRepo.reopen(id);
+  };
 
   return (
     <div className="relative min-h-dvh mesh-bg text-foreground">
-      {/* Phone-first container */}
       <div className="mx-auto flex min-h-dvh max-w-md flex-col">
-        <TopBar />
+        <TopBar name={name} today={today} />
 
         <main className="flex-1 px-5 pb-32 pt-2">
           {tab === "today" && (
             <TodayDeck
               tasks={tasks}
-              onUpdateStatus={updateStatus}
+              categories={categories}
+              today={today}
+              settings={time}
+              onUpdateStatus={setStatus}
+              onPostpone={(id) => void tasksRepo.postpone(id, today)}
               onOpen={setOpenTaskId}
-              onStartTimer={(id) => setShowTimer(id)}
+              onStartTimer={setShowTimer}
             />
           )}
-          {tab === "calendar" && <CalendarView tasks={tasks} onOpen={setOpenTaskId} />}
-          {tab === "routines" && <RoutinesView />}
+          {tab === "calendar" && (
+            <CalendarView
+              tasks={tasks}
+              categories={categories}
+              today={today}
+              onOpen={setOpenTaskId}
+            />
+          )}
+          {tab === "routines" && (
+            <RoutinesView
+              today={today}
+              settings={time}
+              threshold={settings.globalStreakThreshold}
+            />
+          )}
           {tab === "search" && (
             <SearchView
               tasks={tasks}
+              categories={categories}
               onOpen={setOpenTaskId}
               categoryFilter={categoryFilter}
               setCategoryFilter={setCategoryFilter}
             />
           )}
-          {tab === "me" && <ProfileView tasks={tasks} />}
+          {tab === "me" && (
+            <ProfileView
+              name={name}
+              tasks={tasks}
+              categories={categories}
+              today={today}
+              settings={time}
+              threshold={settings.globalStreakThreshold}
+              currency={settings.currency}
+            />
+          )}
         </main>
 
-        <BottomNav tab={tab} setTab={setTab} onCreate={() => setShowCreate(true)} />
+        <BottomNav
+          tab={tab}
+          setTab={setTab}
+          initial={name.slice(0, 1).toUpperCase()}
+          onCreate={() => setShowCreate(true)}
+        />
       </div>
 
-      {/* Overlays */}
       {openTask && (
         <TaskDetail
           task={openTask}
+          categories={categories}
           onClose={() => setOpenTaskId(null)}
-          onStatus={(s) => updateStatus(openTask.id, s)}
+          onStatus={(status) => setStatus(openTask.id, status)}
           onTimer={() => {
             setShowTimer(openTask.id);
             setOpenTaskId(null);
           }}
-          onVoice={() => setShowVoice(true)}
         />
       )}
       {showCreate && (
         <CreateTaskSheet
+          categories={categories}
+          today={today}
           onClose={() => setShowCreate(false)}
-          onCreate={(t) => {
-            addTask(t);
-            setShowCreate(false);
-          }}
         />
       )}
-      {showTimer && (
-        <FocusTimer
-          task={tasks.find((t) => t.id === showTimer)!}
-          onClose={() => setShowTimer(null)}
-        />
+      {timerTask && (
+        <FocusTimer task={timerTask} categories={categories} onClose={() => setShowTimer(null)} />
       )}
-      {showVoice && <VoiceNote onClose={() => setShowVoice(false)} />}
+    </div>
+  );
+}
+
+function Booting() {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-background px-8 text-center">
+      <div>
+        <p className="font-display text-2xl tracking-[0.04em] text-foreground">flux</p>
+        <p className="mt-2 text-xs uppercase tracking-[0.3em] text-muted-foreground">
+          preparando tus datos
+        </p>
+      </div>
     </div>
   );
 }
@@ -128,25 +197,19 @@ function App() {
 /* Top bar                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function TopBar() {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString("es-ES", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+function TopBar({ name, today }: { name: string; today: LogicalDate }) {
   return (
     <header className="flex items-center justify-between px-5 pb-3 pt-8">
       <div className="flex items-center gap-3">
         <div className="grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-neon-pink to-neon-violet text-base font-semibold text-primary-foreground shadow-[var(--shadow-glow-pink)]">
-          {USER.initial}
+          {name.slice(0, 1).toUpperCase()}
         </div>
         <div className="min-w-0">
           <p className="font-arcade text-[11px] uppercase leading-none tracking-[0.25em] text-muted-foreground">
-            Hola, {USER.name}
+            Hola, {name}
           </p>
           <p className="mt-1 truncate text-sm font-medium text-foreground/90 first-letter:uppercase">
-            {dateStr}
+            {formatLongDate(today)}
           </p>
         </div>
       </div>
@@ -156,7 +219,6 @@ function TopBar() {
         className="glass relative grid size-11 place-items-center rounded-full text-foreground/80"
       >
         <BellIcon />
-        <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-neon-pink animate-pulse-soft" />
       </button>
     </header>
   );
@@ -168,27 +230,38 @@ function TopBar() {
 
 function TodayDeck({
   tasks,
+  categories,
+  today,
+  settings,
   onUpdateStatus,
+  onPostpone,
   onOpen,
   onStartTimer,
 }: {
   tasks: Task[];
-  onUpdateStatus: (id: string, s: TaskStatus) => void;
+  categories: Category[];
+  today: LogicalDate;
+  settings: TimeSettings;
+  onUpdateStatus: (id: string, status: TaskStatus) => void;
+  onPostpone: (id: string) => void;
   onOpen: (id: string) => void;
   onStartTimer: (id: string) => void;
 }) {
-  const todayIso = todayIsoUtc();
+  const score = useDayScore(today, settings);
+  const habitsToday = useHabitsForDay(today, settings);
+
   const todayTasks = useMemo(
     () =>
       tasks
-        .filter((t) => t.date === todayIso)
-        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [tasks, todayIso],
+        .filter((task) => task.scheduledDate === today && task.status !== "discarded")
+        .sort((a, b) => (a.startTime ?? "99:99").localeCompare(b.startTime ?? "99:99")),
+    [tasks, today],
   );
-  const pending = todayTasks.filter((t) => t.status !== "completed");
-  const done = todayTasks.filter((t) => t.status === "completed").length;
+
+  const pending = todayTasks.filter((task) => task.status !== "completed");
+  const done = todayTasks.filter((task) => task.status === "completed").length;
   const total = todayTasks.length;
-  const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+  const percent = score?.percent === null || score === undefined ? null : Math.round(score.percent);
 
   const [index, setIndex] = useState(0);
   const current = pending[index];
@@ -199,12 +272,12 @@ function TodayDeck({
     if (!current) return;
     if (action === "complete") onUpdateStatus(current.id, "completed");
     if (action === "start") onUpdateStatus(current.id, "in_progress");
-    setIndex((i) => Math.min(i + 1, pending.length));
+    if (action === "postpone") onPostpone(current.id);
+    setIndex((value) => Math.min(value + 1, pending.length));
   };
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Hero summary */}
       <section className="glass rounded-3xl p-5 animate-float-in scanlines">
         <div className="flex items-end justify-between">
           <div>
@@ -216,21 +289,24 @@ function TodayDeck({
             </h1>
           </div>
           <div className="text-right">
-            <p className="font-arcade text-2xl leading-none text-neon-lime">{pct}%</p>
+            <p className="font-arcade text-2xl leading-none text-neon-lime">
+              {percent === null ? "—" : `${percent}%`}
+            </p>
             <p className="mt-1 text-[10px] uppercase tracking-widest text-muted-foreground">
-              {done}/{total}
+              {done}/{total} tareas
             </p>
           </div>
         </div>
         <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
           <div
             className="h-full rounded-full bg-gradient-to-r from-neon-pink via-neon-violet to-neon-cyan transition-[width] duration-700"
-            style={{ width: `${pct}%` }}
+            style={{ width: `${percent ?? 0}%` }}
           />
         </div>
       </section>
 
-      {/* Deck */}
+      {habitsToday && habitsToday.length > 0 && <TodayHabits states={habitsToday} today={today} />}
+
       <section className="relative h-[440px]">
         {after && (
           <div className="absolute inset-x-6 top-4 h-[400px] glass rounded-3xl opacity-50 scale-[0.94]" />
@@ -242,6 +318,7 @@ function TodayDeck({
           <SwipeCard
             key={current.id}
             task={current}
+            categories={categories}
             onAction={handleAction}
             onOpen={() => onOpen(current.id)}
             onTimer={() => onStartTimer(current.id)}
@@ -251,7 +328,6 @@ function TodayDeck({
         )}
       </section>
 
-      {/* Action buttons */}
       {current && (
         <section className="flex items-center justify-between px-2">
           <ActionButton
@@ -276,7 +352,6 @@ function TodayDeck({
         </section>
       )}
 
-      {/* Quick hint */}
       <p className="text-center font-arcade text-xs uppercase tracking-[0.3em] text-muted-foreground">
         Desliza · toca · respira
       </p>
@@ -284,40 +359,83 @@ function TodayDeck({
   );
 }
 
+/** Hábitos del día con su check: la acción más frecuente de Hoy (SPEC §11.1). */
+function TodayHabits({ states, today }: { states: HabitDayState[]; today: LogicalDate }) {
+  const pending = states.filter((state) => state.habit.polarity === "build" && state.due);
+  if (pending.length === 0) return null;
+
+  return (
+    <section className="rounded-lg border border-white/8 bg-white/[0.02] p-4">
+      <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Hábitos de hoy</p>
+      <ul className="mt-3 space-y-2">
+        {pending.map((state) => {
+          const done = state.credit >= 1;
+          return (
+            <li key={state.habit.id} className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void logsRepo.toggle(state.habit, today, today)}
+                aria-label={`${done ? "Desmarcar" : "Marcar"} ${state.habit.name}`}
+                className={`grid size-11 shrink-0 place-items-center rounded-md border transition ${
+                  done
+                    ? "border-accent bg-accent/80 text-accent-foreground"
+                    : "border-white/15 text-transparent"
+                }`}
+              >
+                ✓
+              </button>
+              <span className="min-w-0 flex-1 text-sm text-foreground/90">
+                <span className="mr-2 text-foreground/60">{state.habit.emoji}</span>
+                {state.habit.name}
+              </span>
+              {state.perWeek && (
+                <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                  {state.perWeek.done}/{state.perWeek.target}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function SwipeCard({
   task,
+  categories,
   onAction,
   onOpen,
   onTimer,
 }: {
   task: Task;
-  onAction: (a: "complete" | "skip" | "start" | "postpone") => void;
+  categories: Category[];
+  onAction: (action: "complete" | "skip" | "start" | "postpone") => void;
   onOpen: () => void;
   onTimer: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const start = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
+  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [exiting, setExiting] = useState<null | "left" | "right" | "up" | "down">(null);
-  const cat = getCategory(task.categoryId);
-  const tones = toneClasses(cat.tone);
+  const category = getCategory(task.categoryId, categories);
+  const tones = toneClasses(category.tone);
 
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (exiting) return;
-    start.current = { x: e.clientX, y: e.clientY };
+    setOrigin({ x: event.clientX, y: event.clientY });
     setDragging(true);
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
   };
-  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!start.current) return;
-    setDrag({ x: e.clientX - start.current.x, y: e.clientY - start.current.y });
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!origin) return;
+    setDrag({ x: event.clientX - origin.x, y: event.clientY - origin.y });
   };
   const finish = () => {
-    if (!start.current) return;
+    if (!origin) return;
     const { x, y } = drag;
-    const absX = Math.abs(x),
-      absY = Math.abs(y);
+    const absX = Math.abs(x);
+    const absY = Math.abs(y);
     if (absX > 110 && absX >= absY) {
       const dir = x > 0 ? "right" : "left";
       setExiting(dir);
@@ -329,7 +447,7 @@ function SwipeCard({
     } else {
       setDrag({ x: 0, y: 0 });
     }
-    start.current = null;
+    setOrigin(null);
     setDragging(false);
   };
 
@@ -341,7 +459,6 @@ function SwipeCard({
 
   return (
     <div
-      ref={ref}
       data-swipe={exiting ?? undefined}
       style={
         exiting
@@ -357,7 +474,6 @@ function SwipeCard({
       onPointerCancel={finish}
       className="glass-strong relative h-[440px] touch-none select-none rounded-3xl p-6 shadow-[var(--shadow-glass)] scanlines animate-pop-in"
     >
-      {/* Swipe-hint badges */}
       <HintBadge show={completeHint} pos="left" tone="lime" label="Completar" />
       <HintBadge show={skipHint} pos="right" tone="pink" label="Saltar" />
       <HintBadge show={startHint} pos="bottom" tone="cyan" label="Empezar" />
@@ -367,23 +483,25 @@ function SwipeCard({
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wider ${tones.bg} ${tones.text}`}
         >
-          <span>{cat.emoji}</span> {cat.name}
+          <span>{category.emoji}</span> {category.name}
         </span>
         <span className="font-arcade text-sm uppercase tracking-widest text-foreground/60">
-          {task.startTime}
+          {task.startTime ?? "sin hora"}
         </span>
       </div>
 
       <h2 className="mt-6 font-display text-[2rem] font-bold leading-[1.05] tracking-tight text-balance">
         {task.title}
       </h2>
-      <p className="mt-3 text-sm leading-relaxed text-foreground/70 text-pretty">
-        {task.description}
-      </p>
+      {task.description && (
+        <p className="mt-3 text-sm leading-relaxed text-foreground/70 text-pretty">
+          {task.description}
+        </p>
+      )}
 
       <div className="absolute inset-x-6 bottom-6 space-y-4">
         <div className="grid grid-cols-3 gap-2 text-center">
-          <Pill label="Duración" value={`${task.durationMin}m`} />
+          <Pill label="Duración" value={task.estimateMin ? `${task.estimateMin}m` : "—"} />
           <Pill label="Prioridad" value={priorityLabel(task.priority)} />
           <Pill label="Estado" value={statusLabel(task.status)} />
         </div>
@@ -430,10 +548,7 @@ function HintBadge({
   return (
     <span
       className={`pointer-events-none absolute z-10 rounded-full border px-3 py-1 font-arcade text-[11px] uppercase tracking-[0.25em] transition ${posClass} ${t.bg} ${t.text} border-current/30`}
-      style={{
-        opacity: show ? 1 : 0,
-        transform: `${posClass.includes("translate") ? "" : ""} scale(${show ? 1 : 0.85})`,
-      }}
+      style={{ opacity: show ? 1 : 0, transform: `scale(${show ? 1 : 0.85})` }}
     >
       {label}
     </span>
@@ -492,45 +607,43 @@ function EmptyDeck() {
 /* CALENDAR                                                                   */
 /* -------------------------------------------------------------------------- */
 
-function CalendarView({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => void }) {
-  const todayIso = todayIsoUtc();
-  const [selected, setSelected] = useState(todayIso);
-
-  const days = useMemo(() => {
-    const arr: { iso: string; date: Date }[] = [];
-    const base = new Date();
-    base.setUTCDate(base.getUTCDate() - 3);
-    for (let i = 0; i < 14; i++) {
-      const d = new Date(base);
-      d.setUTCDate(base.getUTCDate() + i);
-      arr.push({ iso: isoUtc(d), date: d });
-    }
-    return arr;
-  }, []);
+function CalendarView({
+  tasks,
+  categories,
+  today,
+  onOpen,
+}: {
+  tasks: Task[];
+  categories: Category[];
+  today: LogicalDate;
+  onOpen: (id: string) => void;
+}) {
+  const [selected, setSelected] = useState<LogicalDate>(today);
+  const days = useMemo(() => eachDay(addDays(today, -3), addDays(today, 10)), [today]);
 
   const dayTasks = tasks
-    .filter((t) => t.date === selected)
-    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+    .filter((task) => task.scheduledDate === selected && task.status !== "discarded")
+    .sort((a, b) => (a.startTime ?? "99:99").localeCompare(b.startTime ?? "99:99"));
 
   return (
     <div className="flex flex-col gap-5">
       <header className="animate-float-in">
         <p className="font-arcade text-[11px] uppercase tracking-[0.3em] text-neon-cyan">Agenda</p>
         <h1 className="mt-1 font-display text-3xl font-bold tracking-tight first-letter:uppercase">
-          {formatDay(selected)}
+          {formatLongDate(selected)}
         </h1>
       </header>
 
       <div className="-mx-5 overflow-x-auto px-5 no-scrollbar">
         <div className="flex gap-2.5">
-          {days.map(({ iso, date }) => {
-            const has = tasks.some((t) => t.date === iso);
-            const active = iso === selected;
-            const isToday = iso === todayIso;
+          {days.map((date) => {
+            const has = tasks.some((task) => task.scheduledDate === date);
+            const active = date === selected;
+            const isToday = date === today;
             return (
               <button
-                key={iso}
-                onClick={() => setSelected(iso)}
+                key={date}
+                onClick={() => setSelected(date)}
                 className={`flex w-14 shrink-0 flex-col items-center gap-1 rounded-2xl px-2 py-3 transition ${
                   active
                     ? "bg-gradient-to-b from-neon-pink to-neon-violet text-primary-foreground shadow-[var(--shadow-glow-pink)]"
@@ -538,9 +651,9 @@ function CalendarView({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) =
                 }`}
               >
                 <span className="font-arcade text-[10px] uppercase tracking-widest opacity-80">
-                  {date.toLocaleDateString("es-ES", { weekday: "short" }).slice(0, 3)}
+                  {formatWeekday(date).slice(0, 3)}
                 </span>
-                <span className="text-xl font-semibold">{date.getDate()}</span>
+                <span className="text-xl font-semibold">{Number(date.slice(8, 10))}</span>
                 <span
                   className={`size-1.5 rounded-full ${
                     has ? (active ? "bg-primary-foreground" : "bg-neon-cyan") : "bg-transparent"
@@ -558,16 +671,31 @@ function CalendarView({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) =
             No hay nada programado este día. Disfrútalo o crea algo.
           </div>
         ) : (
-          dayTasks.map((t) => <TimelineRow key={t.id} task={t} onOpen={() => onOpen(t.id)} />)
+          dayTasks.map((task) => (
+            <TimelineRow
+              key={task.id}
+              task={task}
+              categories={categories}
+              onOpen={() => onOpen(task.id)}
+            />
+          ))
         )}
       </section>
     </div>
   );
 }
 
-function TimelineRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
-  const cat = getCategory(task.categoryId);
-  const tones = toneClasses(cat.tone);
+function TimelineRow({
+  task,
+  categories,
+  onOpen,
+}: {
+  task: Task;
+  categories: Category[];
+  onOpen: () => void;
+}) {
+  const category = getCategory(task.categoryId, categories);
+  const tones = toneClasses(category.tone);
   const completed = task.status === "completed";
   return (
     <button
@@ -575,9 +703,9 @@ function TimelineRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
       className="glass flex w-full items-stretch gap-3 rounded-2xl p-3 text-left active:scale-[0.99]"
     >
       <div className="flex w-12 shrink-0 flex-col items-center justify-center">
-        <span className="font-arcade text-sm text-foreground/80">{task.startTime}</span>
+        <span className="font-arcade text-sm text-foreground/80">{task.startTime ?? "—"}</span>
         <span className="mt-1 font-arcade text-[10px] text-muted-foreground">
-          {task.durationMin}m
+          {task.estimateMin ? `${task.estimateMin}m` : ""}
         </span>
       </div>
       <div className={`w-px shrink-0 ${tones.bg}`} />
@@ -585,7 +713,7 @@ function TimelineRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
         <div className="flex items-center gap-2">
           <span className={`size-2 rounded-full ${tones.dot}`} />
           <span className="font-arcade text-[10px] uppercase tracking-widest text-foreground/60">
-            {cat.name}
+            {category.name}
           </span>
         </div>
         <p
@@ -616,42 +744,44 @@ function StatusGlyph({ status }: { status: TaskStatus }) {
         <span className="size-2 rounded-full bg-current animate-pulse-soft" />
       </span>
     );
+  if (status === "discarded")
+    return (
+      <span className="grid size-7 place-items-center rounded-full border border-white/15 text-foreground/40">
+        <SkipIcon className="size-3.5" />
+      </span>
+    );
   return <span className="size-7 rounded-full border border-white/15" />;
 }
 
 /* -------------------------------------------------------------------------- */
-/* ROUTINES                                                                   */
+/* ROUTINES — hábitos, heatmap y rutinas por franja                           */
 /* -------------------------------------------------------------------------- */
 
-function RoutinesView() {
-  const history = useMemo(() => buildHabitHistory(119), []);
+const HISTORY_DAYS = 119;
+
+function RoutinesView({
+  today,
+  settings,
+  threshold,
+}: {
+  today: LogicalDate;
+  settings: TimeSettings;
+  threshold: number;
+}) {
   const [habitId, setHabitId] = useState<string | null>(null);
 
-  // Compute current streak (consecutive days from today with at least one completion or all if filter)
-  const { current, best } = useMemo(() => {
-    const isCompleted = (d: (typeof history)[number]) =>
-      habitId ? !!d.done[habitId] : Object.values(d.done).some(Boolean);
-    let cur = 0;
-    let max = 0;
-    let run = 0;
-    for (let i = 0; i < history.length; i++) {
-      if (isCompleted(history[i])) run++;
-      else {
-        if (run > max) max = run;
-        run = 0;
-      }
-    }
-    if (run > max) max = run;
-    // current streak from the last day backwards
-    for (let i = history.length - 1; i >= 0; i--) {
-      if (isCompleted(history[i])) cur++;
-      else break;
-    }
-    return { current: cur, best: max };
-  }, [history, habitId]);
+  const habits = useHabits();
+  const routines = useRoutines();
+  const statesToday = useHabitsForDay(today, settings);
+  const from = addDays(today, -HISTORY_DAYS);
+  const allScores = useDayScores(from, today, settings);
+  const habitScores = useHabitDayScores(habitId, from, today, settings);
+  const streak = useGlobalStreak(today, settings, threshold, HISTORY_DAYS + 1);
+  const week = useWeekScore(weekIdOf(today), settings);
 
-  const todayIso = history[history.length - 1]?.date;
-  const todayDone = history[history.length - 1]?.done ?? {};
+  const heatmapDays: DayScore[] = (habitId ? habitScores : allScores) ?? [];
+
+  const selectedHabit = habits?.find((habit) => habit.id === habitId) ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -661,27 +791,25 @@ function RoutinesView() {
         <p className="mt-1 text-xs text-foreground/60">la constancia se mide en cuadros.</p>
       </header>
 
-      {/* Streak stats */}
       <section className="grid grid-cols-2 gap-3">
         <div className="rounded-lg border border-white/8 bg-white/[0.02] p-4">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
             Racha actual
           </p>
           <p className="mt-2 font-display text-3xl tracking-[0.04em] text-accent">
-            {String(current).padStart(2, "0")}
+            {String(streak?.current ?? 0).padStart(2, "0")}
           </p>
           <p className="mt-1 text-[10px] uppercase tracking-widest text-muted-foreground">días</p>
         </div>
         <div className="rounded-lg border border-white/8 bg-white/[0.02] p-4">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Mejor racha</p>
           <p className="mt-2 font-display text-3xl tracking-[0.04em] text-foreground">
-            {String(best).padStart(2, "0")}
+            {String(streak?.best ?? 0).padStart(2, "0")}
           </p>
           <p className="mt-1 text-[10px] uppercase tracking-widest text-muted-foreground">días</p>
         </div>
       </section>
 
-      {/* Filter chips */}
       <div className="-mx-5 overflow-x-auto px-5 no-scrollbar">
         <div className="flex gap-2">
           <button
@@ -694,136 +822,194 @@ function RoutinesView() {
           >
             Todos
           </button>
-          {HABITS.map((h) => {
-            const active = habitId === h.id;
+          {(habits ?? []).map((habit) => {
+            const active = habitId === habit.id;
             return (
               <button
-                key={h.id}
-                onClick={() => setHabitId(active ? null : h.id)}
+                key={habit.id}
+                onClick={() => setHabitId(active ? null : habit.id)}
                 className={`shrink-0 rounded-md border px-3 py-1.5 text-[11px] uppercase tracking-widest transition ${
                   active
                     ? "border-accent/60 bg-accent/10 text-accent"
                     : "border-white/10 text-foreground/70"
                 }`}
               >
-                <span className="mr-1">{h.emoji}</span>
-                {h.name}
+                <span className="mr-1">{habit.emoji}</span>
+                {habit.name}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Heatmap card */}
       <section className="rounded-lg border border-white/8 bg-white/[0.02] p-4">
         <div className="mb-3 flex items-center justify-between">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
             Últimas 17 semanas
           </p>
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-            {habitId ? HABITS.find((h) => h.id === habitId)?.name : "todos los hábitos"}
+            {week?.percent === null || week === undefined
+              ? "semana sin datos"
+              : `semana ${Math.round(week.percent)} %`}
           </p>
         </div>
-        <HabitHeatmap history={history} habits={HABITS} habitId={habitId} />
+        <HabitHeatmap
+          days={heatmapDays}
+          label={selectedHabit ? selectedHabit.name : "todos los hábitos"}
+        />
       </section>
 
-      {/* Today's habits — quick check */}
       <section className="rounded-lg border border-white/8 bg-white/[0.02] p-4">
         <div className="mb-3 flex items-center justify-between">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Hoy</p>
-          <p className="text-[10px] uppercase tracking-widest text-muted-foreground">{todayIso}</p>
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground">{today}</p>
         </div>
         <ul className="space-y-2">
-          {HABITS.map((h) => {
-            const ok = !!todayDone[h.id];
-            return (
-              <li
-                key={h.id}
-                className="flex items-center gap-3 rounded-md border border-white/5 bg-white/[0.02] px-3 py-2"
-              >
-                <span
-                  className={`grid size-5 place-items-center rounded-[3px] border ${
-                    ok
-                      ? "bg-accent/80 border-accent text-accent-foreground"
-                      : "border-white/15 text-transparent"
-                  }`}
-                >
-                  ✓
-                </span>
-                <span className="flex-1 text-sm text-foreground/90">
-                  <span className="mr-2 text-foreground/60">{h.emoji}</span>
-                  {h.name}
-                </span>
-                <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                  {h.schedule}
-                </span>
-              </li>
-            );
-          })}
+          {(statesToday ?? []).map((state) => (
+            <HabitRow key={state.habit.id} state={state} today={today} />
+          ))}
         </ul>
       </section>
 
-      {/* Classic routines list, condensed */}
       <section>
         <p className="mb-3 text-[10px] uppercase tracking-widest text-muted-foreground">
           Rituales por franja
         </p>
         <div className="space-y-3">
-          {ROUTINES.map((r) => {
-            const total = r.steps.length;
-            const done = r.steps.filter((s) => s.done).length;
-            const pct = Math.round((done / total) * 100);
-            return (
-              <article key={r.id} className="rounded-lg border border-white/8 bg-white/[0.02] p-4">
-                <header className="flex items-center justify-between">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                      {r.schedule}
-                    </p>
-                    <h3 className="mt-1 text-sm font-semibold text-foreground/95">
-                      <span className="mr-2 text-foreground/60">{r.emoji}</span>
-                      {r.name}
-                    </h3>
-                  </div>
-                  <span className="text-xs tabular-nums text-foreground/80">{pct}%</span>
-                </header>
-                <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-white/8">
-                  <div
-                    className="h-full rounded-full bg-accent transition-[width] duration-500"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <ul className="mt-3 space-y-1.5">
-                  {r.steps.map((s) => (
-                    <li key={s.id} className="flex items-center gap-2 text-xs">
-                      <span
-                        className={`grid size-4 place-items-center rounded-[3px] border ${
-                          s.done
-                            ? "bg-accent/80 border-accent text-accent-foreground"
-                            : "border-white/15 text-transparent"
-                        }`}
-                      >
-                        ✓
-                      </span>
-                      <span
-                        className={
-                          s.done ? "text-foreground/50 line-through" : "text-foreground/85"
-                        }
-                      >
-                        {s.label}
-                      </span>
-                      <span className="ml-auto text-[10px] uppercase tracking-widest text-muted-foreground">
-                        {s.minutes}m
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            );
-          })}
+          {(routines ?? []).map((routine) => (
+            <RoutineCard
+              key={routine.id}
+              routine={routine}
+              states={(statesToday ?? []).filter((state) => state.habit.routineId === routine.id)}
+              today={today}
+            />
+          ))}
         </div>
       </section>
     </div>
+  );
+}
+
+const BLOCK_LABEL: Record<Routine["block"], string> = {
+  morning: "Mañana",
+  afternoon: "Tarde",
+  night: "Noche",
+};
+
+function HabitRow({ state, today }: { state: HabitDayState; today: LogicalDate }) {
+  const { habit } = state;
+  const isQuit = habit.polarity === "quit";
+  const done = state.credit >= 1;
+
+  return (
+    <li className="flex items-center gap-3 rounded-md border border-white/5 bg-white/[0.02] px-3 py-2">
+      {isQuit ? (
+        <span
+          className={`grid size-5 place-items-center rounded-[3px] border text-[10px] ${
+            state.uncovered > 0
+              ? "border-destructive/60 bg-destructive/15 text-destructive"
+              : "border-white/15 text-foreground/50"
+          }`}
+        >
+          {state.value > 0 ? state.value : "·"}
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void logsRepo.toggle(habit, today, today)}
+          aria-label={`${done ? "Desmarcar" : "Marcar"} ${habit.name}`}
+          className={`grid size-5 place-items-center rounded-[3px] border ${
+            done
+              ? "border-accent bg-accent/80 text-accent-foreground"
+              : "border-white/15 text-transparent"
+          }`}
+        >
+          ✓
+        </button>
+      )}
+      <span className="min-w-0 flex-1 text-sm text-foreground/90">
+        <span className="mr-2 text-foreground/60">{habit.emoji}</span>
+        {habit.name}
+      </span>
+      <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
+        {isQuit
+          ? state.value > 0
+            ? `${state.value} hoy`
+            : "limpio"
+          : state.perWeek
+            ? `${state.perWeek.done}/${state.perWeek.target}`
+            : state.due
+              ? "hoy"
+              : "libre"}
+      </span>
+    </li>
+  );
+}
+
+function RoutineCard({
+  routine,
+  states,
+  today,
+}: {
+  routine: Routine;
+  states: HabitDayState[];
+  today: LogicalDate;
+}) {
+  const total = states.length;
+  const done = states.filter((state) => state.credit >= 1).length;
+  const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+
+  return (
+    <article className="rounded-lg border border-white/8 bg-white/[0.02] p-4">
+      <header className="flex items-center justify-between">
+        <div>
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
+            {BLOCK_LABEL[routine.block]}
+          </p>
+          <h3 className="mt-1 text-sm font-semibold text-foreground/95">
+            <span className="mr-2 text-foreground/60">{routine.emoji}</span>
+            {routine.name}
+          </h3>
+        </div>
+        <span className="text-xs tabular-nums text-foreground/80">{percent}%</span>
+      </header>
+      <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-white/8">
+        <div
+          className="h-full rounded-full bg-accent transition-[width] duration-500"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      {total === 0 ? (
+        <p className="mt-3 text-xs text-foreground/55">Sin hábitos en esta franja todavía.</p>
+      ) : (
+        <ul className="mt-3 space-y-1.5">
+          {states.map((state) => {
+            const checked = state.credit >= 1;
+            return (
+              <li key={state.habit.id} className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => void logsRepo.toggle(state.habit, today, today)}
+                  aria-label={`${checked ? "Desmarcar" : "Marcar"} ${state.habit.name}`}
+                  className={`grid size-4 place-items-center rounded-[3px] border ${
+                    checked
+                      ? "border-accent bg-accent/80 text-accent-foreground"
+                      : "border-white/15 text-transparent"
+                  }`}
+                >
+                  ✓
+                </button>
+                <span
+                  className={checked ? "text-foreground/50 line-through" : "text-foreground/85"}
+                >
+                  {state.habit.name}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </article>
   );
 }
 
@@ -833,30 +1019,32 @@ function RoutinesView() {
 
 function SearchView({
   tasks,
+  categories,
   onOpen,
   categoryFilter,
   setCategoryFilter,
 }: {
   tasks: Task[];
+  categories: Category[];
   onOpen: (id: string) => void;
   categoryFilter: string | null;
   setCategoryFilter: (id: string | null) => void;
 }) {
-  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
 
   const results = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return tasks.filter((t) => {
-      if (categoryFilter && t.categoryId !== categoryFilter) return false;
+    const term = query.trim().toLowerCase();
+    return tasks.filter((task) => {
+      if (categoryFilter && task.categoryId !== categoryFilter) return false;
       if (!term) return true;
       return (
-        t.title.toLowerCase().includes(term) ||
-        t.description.toLowerCase().includes(term) ||
-        statusLabel(t.status).toLowerCase().includes(term) ||
-        getCategory(t.categoryId).name.toLowerCase().includes(term)
+        task.title.toLowerCase().includes(term) ||
+        (task.description ?? "").toLowerCase().includes(term) ||
+        statusLabel(task.status).toLowerCase().includes(term) ||
+        getCategory(task.categoryId, categories).name.toLowerCase().includes(term)
       );
     });
-  }, [q, tasks, categoryFilter]);
+  }, [query, tasks, categories, categoryFilter]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -870,9 +1058,9 @@ function SearchView({
       <label className="glass flex items-center gap-3 rounded-2xl px-4 py-3">
         <SearchIcon className="size-4 text-foreground/60" />
         <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Título, nota, categoría, estado…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Título, descripción, categoría, estado…"
           className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
         />
       </label>
@@ -884,19 +1072,21 @@ function SearchView({
             onClick={() => setCategoryFilter(null)}
             label="Todas"
           />
-          {CATEGORIES.map((c) => {
-            const t = toneClasses(c.tone);
-            const active = categoryFilter === c.id;
+          {categories.map((category) => {
+            const tones = toneClasses(category.tone);
+            const active = categoryFilter === category.id;
             return (
               <button
-                key={c.id}
-                onClick={() => setCategoryFilter(active ? null : c.id)}
+                key={category.id}
+                onClick={() => setCategoryFilter(active ? null : category.id)}
                 className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
-                  active ? `${t.bg} ${t.text} ring-1 ${t.ring}` : "glass text-foreground/70"
+                  active
+                    ? `${tones.bg} ${tones.text} ring-1 ${tones.ring}`
+                    : "glass text-foreground/70"
                 }`}
               >
-                <span>{c.emoji}</span>
-                {c.name}
+                <span>{category.emoji}</span>
+                {category.name}
               </button>
             );
           })}
@@ -913,7 +1103,14 @@ function SearchView({
             Sin coincidencias. Prueba con otra palabra.
           </div>
         ) : (
-          results.map((t) => <ResultRow key={t.id} task={t} onOpen={() => onOpen(t.id)} />)
+          results.map((task) => (
+            <ResultRow
+              key={task.id}
+              task={task}
+              categories={categories}
+              onOpen={() => onOpen(task.id)}
+            />
+          ))
         )}
       </div>
     </div>
@@ -943,21 +1140,33 @@ function FilterChip({
   );
 }
 
-function ResultRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
-  const cat = getCategory(task.categoryId);
-  const t = toneClasses(cat.tone);
+function ResultRow({
+  task,
+  categories,
+  onOpen,
+}: {
+  task: Task;
+  categories: Category[];
+  onOpen: () => void;
+}) {
+  const category = getCategory(task.categoryId, categories);
+  const tones = toneClasses(category.tone);
   return (
     <button
       onClick={onOpen}
       className="glass flex w-full items-center gap-3 rounded-2xl p-3 text-left active:scale-[0.99]"
     >
-      <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${t.bg} ${t.text}`}>
-        {cat.emoji}
+      <span
+        className={`grid size-10 shrink-0 place-items-center rounded-xl ${tones.bg} ${tones.text}`}
+      >
+        {category.emoji}
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{task.title}</p>
         <p className="truncate text-xs text-muted-foreground">
-          {cat.name} · {formatDay(task.date)} · {task.startTime}
+          {category.name}
+          {task.scheduledDate ? ` · ${formatLongDate(task.scheduledDate)}` : " · sin fecha"}
+          {task.startTime ? ` · ${task.startTime}` : ""}
         </p>
       </div>
       <StatusGlyph status={task.status} />
@@ -969,64 +1178,116 @@ function ResultRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
 /* PROFILE                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function ProfileView({ tasks }: { tasks: Task[] }) {
-  const completed = tasks.filter((t) => t.status === "completed").length;
+function ProfileView({
+  name,
+  tasks,
+  categories,
+  today,
+  settings,
+  threshold,
+  currency,
+}: {
+  name: string;
+  tasks: Task[];
+  categories: Category[];
+  today: LogicalDate;
+  settings: TimeSettings;
+  threshold: number;
+  currency: string | null;
+}) {
+  const streak = useGlobalStreak(today, settings, threshold);
+  const week = useWeekScore(weekIdOf(today), settings);
+  const rewards = useRewardStates();
+  const accounts = useAccountBalances();
+  const completed = tasks.filter((task) => task.status === "completed").length;
+  const totalBalance = (accounts ?? []).reduce((sum, entry) => sum + entry.balance, 0);
+
   return (
     <div className="flex flex-col gap-5">
       <header className="animate-float-in flex items-center gap-4">
         <div className="grid size-16 place-items-center rounded-3xl bg-gradient-to-br from-neon-pink to-neon-violet text-2xl font-bold text-primary-foreground shadow-[var(--shadow-glow-pink)]">
-          {USER.initial}
+          {name.slice(0, 1).toUpperCase()}
         </div>
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold leading-tight">{USER.name}</h1>
+          <h1 className="font-display text-2xl font-bold leading-tight">{name}</h1>
           <p className="text-sm text-foreground/70">Constancia que se nota</p>
         </div>
       </header>
 
       <section className="grid grid-cols-3 gap-3">
-        <StatCard label="Racha" value={`${USER.streak}d`} tone="pink" />
-        <StatCard label="Esta semana" value={`${USER.weeklyDone}/${USER.weeklyGoal}`} tone="cyan" />
+        <StatCard label="Racha" value={`${streak?.current ?? 0}d`} tone="pink" />
+        <StatCard
+          label="Esta semana"
+          value={
+            week?.percent === null || week === undefined ? "—" : `${Math.round(week.percent)}%`
+          }
+          tone="cyan"
+        />
         <StatCard label="Completadas" value={String(completed)} tone="lime" />
       </section>
 
-      <section className="glass rounded-3xl p-5">
-        <h3 className="font-arcade text-[10px] uppercase tracking-widest text-neon-cyan">
-          Preferencias
-        </h3>
-        <ul className="mt-3 divide-y divide-white/5">
-          {[
-            { label: "Notificaciones", value: "Activas" },
-            { label: "Idioma", value: "Español" },
-            { label: "Tema", value: "Arcade noche" },
-            { label: "Voz para notas", value: "Activada" },
-          ].map((p) => (
-            <li key={p.label} className="flex items-center justify-between py-3">
-              <span className="text-sm text-foreground/85">{p.label}</span>
-              <span className="text-sm text-foreground/55">{p.value}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {rewards && rewards.length > 0 && (
+        <section className="glass rounded-3xl p-5">
+          <h3 className="font-arcade text-[10px] uppercase tracking-widest text-neon-cyan">
+            Reserva
+          </h3>
+          <ul className="mt-3 divide-y divide-white/5">
+            {rewards.map((state) => (
+              <li key={state.reward.id} className="flex items-center justify-between py-3">
+                <span className="text-sm text-foreground/85">
+                  <span className="mr-2 text-foreground/60">{state.reward.emoji}</span>
+                  {state.reward.name}
+                </span>
+                <span className="text-sm tabular-nums text-foreground/70">
+                  {state.balance} {state.reward.unitLabel}
+                  {state.balance === 1 ? "" : "s"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {accounts && accounts.length > 0 && (
+        <section className="glass rounded-3xl p-5">
+          <h3 className="font-arcade text-[10px] uppercase tracking-widest text-neon-lime">
+            Finanzas
+          </h3>
+          <ul className="mt-3 divide-y divide-white/5">
+            {accounts.map((entry) => (
+              <li key={entry.account.id} className="flex items-center justify-between py-3">
+                <span className="text-sm text-foreground/85">
+                  <span className="mr-2 text-foreground/60">{entry.account.emoji}</span>
+                  {entry.account.name}
+                </span>
+                <span className="text-sm tabular-nums text-foreground/70">
+                  {formatAmount(entry.balance, currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-right text-xs uppercase tracking-widest text-muted-foreground">
+            total {formatAmount(totalBalance, currency)}
+          </p>
+        </section>
+      )}
 
       <section className="glass rounded-3xl p-5">
         <h3 className="font-arcade text-[10px] uppercase tracking-widest text-neon-lime">
           Categorías
         </h3>
         <div className="mt-3 flex flex-wrap gap-2">
-          {CATEGORIES.map((c) => {
-            const t = toneClasses(c.tone);
+          {categories.map((category) => {
+            const tones = toneClasses(category.tone);
             return (
               <span
-                key={c.id}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${t.bg} ${t.text}`}
+                key={category.id}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${tones.bg} ${tones.text}`}
               >
-                <span>{c.emoji}</span> {c.name}
+                <span>{category.emoji}</span> {category.name}
               </span>
             );
           })}
-          <button className="glass-soft rounded-full px-3 py-1.5 text-xs font-semibold text-foreground/80">
-            + Nueva
-          </button>
         </div>
       </section>
     </div>
@@ -1042,10 +1303,10 @@ function StatCard({
   value: string;
   tone: "pink" | "cyan" | "lime";
 }) {
-  const t = toneClasses(tone);
+  const tones = toneClasses(tone);
   return (
     <div className="glass rounded-2xl p-4">
-      <p className={`font-arcade text-[10px] uppercase tracking-widest ${t.text}`}>{label}</p>
+      <p className={`font-arcade text-[10px] uppercase tracking-widest ${tones.text}`}>{label}</p>
       <p className="mt-1 font-display text-xl font-bold">{value}</p>
     </div>
   );
@@ -1058,10 +1319,12 @@ function StatCard({
 function BottomNav({
   tab,
   setTab,
+  initial,
   onCreate,
 }: {
   tab: Tab;
-  setTab: (t: Tab) => void;
+  setTab: (tab: Tab) => void;
+  initial: string;
   onCreate: () => void;
 }) {
   return (
@@ -1106,7 +1369,7 @@ function BottomNav({
           tab === "me" ? "ring-2 ring-neon-pink" : ""
         }`}
       >
-        {USER.initial}
+        {initial}
       </button>
     </nav>
   );
@@ -1146,28 +1409,34 @@ function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () =
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm"
       onClick={onClose}
     >
-      <div onClick={(e) => e.stopPropagation()} className="mx-auto w-full max-w-md animate-pop-in">
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="mx-auto w-full max-w-md animate-pop-in"
+      >
         {children}
       </div>
     </div>
   );
 }
 
+const DETAIL_STATUSES: TaskStatus[] = ["pending", "in_progress", "completed"];
+
 function TaskDetail({
   task,
+  categories,
   onClose,
   onStatus,
   onTimer,
-  onVoice,
 }: {
   task: Task;
+  categories: Category[];
   onClose: () => void;
-  onStatus: (s: TaskStatus) => void;
+  onStatus: (status: TaskStatus) => void;
   onTimer: () => void;
-  onVoice: () => void;
 }) {
-  const cat = getCategory(task.categoryId);
-  const t = toneClasses(cat.tone);
+  const category = getCategory(task.categoryId, categories);
+  const tones = toneClasses(category.tone);
+
   return (
     <Sheet onClose={onClose}>
       <div className="glass-strong max-h-[88dvh] overflow-y-auto rounded-t-[2rem] p-6 shadow-[var(--shadow-glass)]">
@@ -1175,69 +1444,93 @@ function TaskDetail({
 
         <div className="flex items-start justify-between">
           <span
-            className={`rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wider ${t.bg} ${t.text}`}
+            className={`rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wider ${tones.bg} ${tones.text}`}
           >
-            {cat.emoji} {cat.name}
+            {category.emoji} {category.name}
           </span>
           <span className="font-arcade text-sm uppercase tracking-widest text-foreground/60">
-            {task.startTime} · {task.durationMin}m
+            {task.startTime ?? "sin hora"}
+            {task.estimateMin ? ` · ${task.estimateMin}m` : ""}
           </span>
         </div>
 
         <h2 className="mt-5 font-display text-3xl font-bold leading-tight text-balance">
           {task.title}
         </h2>
-        <p className="mt-3 text-sm leading-relaxed text-foreground/75">{task.description}</p>
+        {task.description && (
+          <p className="mt-3 text-sm leading-relaxed text-foreground/75">{task.description}</p>
+        )}
+
+        {task.dueDate && (
+          <p className="mt-3 text-xs uppercase tracking-widest text-muted-foreground">
+            plazo · {formatLongDate(task.dueDate)}
+            {task.dueTime ? ` ${task.dueTime}` : ""}
+          </p>
+        )}
 
         <div className="mt-5 grid grid-cols-3 gap-2">
-          {(["pending", "in_progress", "completed"] as TaskStatus[]).map((s) => {
-            const active = task.status === s;
+          {DETAIL_STATUSES.map((status) => {
+            const active = task.status === status;
             return (
               <button
-                key={s}
-                onClick={() => onStatus(s)}
+                key={status}
+                onClick={() => onStatus(status)}
                 className={`rounded-2xl px-2 py-3 text-xs font-semibold transition ${
                   active
                     ? "bg-gradient-to-br from-neon-pink to-neon-violet text-primary-foreground"
                     : "glass-soft text-foreground/80"
                 }`}
               >
-                {statusLabel(s)}
+                {statusLabel(status)}
               </button>
             );
           })}
         </div>
 
-        <div className="mt-5">
-          <p className="font-arcade text-[10px] uppercase tracking-widest text-neon-cyan">
-            Notas y recordatorios
-          </p>
-          <div className="mt-2 space-y-2">
-            {(task.notes ?? ["Aún no hay notas. Añade una con voz o texto."]).map((n, i) => (
-              <div key={i} className="glass-soft rounded-xl p-3 text-sm text-foreground/85">
-                {n}
-              </div>
-            ))}
+        {task.subtasks.length > 0 && (
+          <div className="mt-5">
+            <p className="font-arcade text-[10px] uppercase tracking-widest text-neon-cyan">
+              Subtareas
+            </p>
+            <ul className="mt-2 space-y-2">
+              {[...task.subtasks]
+                .sort((a, b) => a.order - b.order)
+                .map((subtask) => (
+                  <li key={subtask.id} className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void tasksRepo.toggleSubtask(task.id, subtask.id)}
+                      aria-label={`${subtask.done ? "Desmarcar" : "Marcar"} ${subtask.title}`}
+                      className={`grid size-11 shrink-0 place-items-center rounded-xl border ${
+                        subtask.done
+                          ? "border-accent bg-accent/80 text-accent-foreground"
+                          : "border-white/15 text-transparent"
+                      }`}
+                    >
+                      ✓
+                    </button>
+                    <span
+                      className={`text-sm ${
+                        subtask.done ? "text-foreground/45 line-through" : "text-foreground/85"
+                      }`}
+                    >
+                      {subtask.title}
+                    </span>
+                  </li>
+                ))}
+            </ul>
           </div>
-          <div className="mt-3 flex gap-2">
-            <button
-              onClick={onVoice}
-              className="glass-soft flex flex-1 items-center justify-center gap-2 rounded-2xl py-3 text-sm font-medium"
-            >
-              <MicIcon className="size-4 text-neon-pink" /> Nota de voz
-            </button>
-            <button className="glass-soft flex flex-1 items-center justify-center gap-2 rounded-2xl py-3 text-sm font-medium">
-              <BellIcon className="size-4 text-neon-amber" /> Recordatorio
-            </button>
-          </div>
-        </div>
+        )}
 
         <div className="mt-6 flex gap-2">
           <button
-            onClick={onClose}
-            className="glass-soft flex-1 rounded-2xl py-3.5 text-sm font-semibold"
+            onClick={() => {
+              void tasksRepo.discard(task.id);
+              onClose();
+            }}
+            className="glass-soft flex-1 rounded-2xl py-3.5 text-sm font-semibold text-foreground/80"
           >
-            Cerrar
+            Descartar
           </button>
           <button
             onClick={onTimer}
@@ -1256,31 +1549,30 @@ function TaskDetail({
 /* -------------------------------------------------------------------------- */
 
 function CreateTaskSheet({
+  categories,
+  today,
   onClose,
-  onCreate,
 }: {
+  categories: Category[];
+  today: LogicalDate;
   onClose: () => void;
-  onCreate: (t: Task) => void;
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [categoryId, setCategoryId] = useState(CATEGORIES[0].id);
-  const [priority, setPriority] = useState<"low" | "medium" | "high">("medium");
-  const [status, setStatus] = useState<TaskStatus>("pending");
+  const [categoryId, setCategoryId] = useState<string | null>(categories[0]?.id ?? null);
+  const [priority, setPriority] = useState<TaskPriority>("medium");
 
   const submit = () => {
-    if (!title.trim()) return;
-    onCreate({
-      id: `t-${Date.now()}`,
-      title: title.trim(),
-      description: description.trim() || "Sin descripción.",
-      status,
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    void tasksRepo.add({
+      title: trimmed,
+      description: description.trim() || null,
       priority,
       categoryId,
-      date: todayIsoUtc(),
-      startTime: new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }),
-      durationMin: 30,
+      scheduledDate: today,
     });
+    onClose();
   };
 
   return (
@@ -1296,13 +1588,13 @@ function CreateTaskSheet({
           <input
             autoFocus
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(event) => setTitle(event.target.value)}
             placeholder="Título"
             className="w-full rounded-2xl glass-soft px-4 py-3 text-lg font-semibold placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-neon-pink/50"
           />
           <textarea
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(event) => setDescription(event.target.value)}
             placeholder="Descripción (opcional)"
             rows={3}
             className="w-full resize-none rounded-2xl glass-soft px-4 py-3 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-neon-cyan/40"
@@ -1313,66 +1605,44 @@ function CreateTaskSheet({
               Categoría
             </p>
             <div className="flex flex-wrap gap-2">
-              {CATEGORIES.map((c) => {
-                const tones = toneClasses(c.tone);
-                const active = categoryId === c.id;
+              {categories.map((category) => {
+                const tones = toneClasses(category.tone);
+                const active = categoryId === category.id;
                 return (
                   <button
-                    key={c.id}
-                    onClick={() => setCategoryId(c.id)}
+                    key={category.id}
+                    onClick={() => setCategoryId(category.id)}
                     className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                       active
                         ? `${tones.bg} ${tones.text} ring-1 ${tones.ring}`
                         : "glass-soft text-foreground/75"
                     }`}
                   >
-                    <span>{c.emoji}</span> {c.name}
+                    <span>{category.emoji}</span> {category.name}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <p className="font-arcade mb-2 text-[10px] uppercase tracking-widest text-muted-foreground">
-                Prioridad
-              </p>
-              <div className="flex gap-1.5">
-                {(["low", "medium", "high"] as const).map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => setPriority(p)}
-                    className={`flex-1 rounded-xl py-2 text-xs font-semibold transition ${
-                      priority === p
-                        ? "bg-gradient-to-br from-neon-amber to-neon-pink text-primary-foreground"
-                        : "glass-soft text-foreground/70"
-                    }`}
-                  >
-                    {priorityLabel(p)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <p className="font-arcade mb-2 text-[10px] uppercase tracking-widest text-muted-foreground">
-                Estado
-              </p>
-              <div className="flex gap-1.5">
-                {(["pending", "in_progress", "completed"] as TaskStatus[]).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setStatus(s)}
-                    className={`flex-1 rounded-xl py-2 text-[11px] font-semibold transition ${
-                      status === s
-                        ? "bg-gradient-to-br from-neon-cyan to-neon-violet text-primary-foreground"
-                        : "glass-soft text-foreground/70"
-                    }`}
-                  >
-                    {statusLabel(s).split(" ")[0]}
-                  </button>
-                ))}
-              </div>
+          <div>
+            <p className="font-arcade mb-2 text-[10px] uppercase tracking-widest text-muted-foreground">
+              Prioridad
+            </p>
+            <div className="flex gap-1.5">
+              {(["low", "medium", "high"] as TaskPriority[]).map((value) => (
+                <button
+                  key={value}
+                  onClick={() => setPriority(value)}
+                  className={`flex-1 rounded-xl py-2 text-xs font-semibold transition ${
+                    priority === value
+                      ? "bg-gradient-to-br from-neon-amber to-neon-pink text-primary-foreground"
+                      : "glass-soft text-foreground/70"
+                  }`}
+                >
+                  {priorityLabel(value)}
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -1401,30 +1671,44 @@ function CreateTaskSheet({
 /* FOCUS TIMER                                                                */
 /* -------------------------------------------------------------------------- */
 
-function FocusTimer({ task, onClose }: { task: Task; onClose: () => void }) {
-  const cat = getCategory(task.categoryId);
-  const t = toneClasses(cat.tone);
-  const total = task.durationMin * 60;
-  const [remaining, setRemaining] = useState(total);
-  const [running, setRunning] = useState(true);
-  const tick = useRef<number | null>(null);
+const DEFAULT_FOCUS_MIN = 25;
+
+/** Intervalo de 1 s para el temporizador, pausable. */
+function useTicker(running: boolean, onTick: () => void) {
+  const callback = useRef(onTick);
 
   useEffect(() => {
-    if (tick.current) window.clearInterval(tick.current);
-    if (running) {
-      tick.current = window.setInterval(() => {
-        setRemaining((r) => (r > 0 ? r - 1 : 0));
-      }, 1000) as unknown as number;
-    }
-    return () => {
-      if (tick.current) window.clearInterval(tick.current);
-    };
-  }, [running]);
+    callback.current = onTick;
+  }, [onTick]);
 
-  const m = Math.floor(remaining / 60);
-  const s = remaining % 60;
-  const pct = 1 - remaining / total;
-  const C = 2 * Math.PI * 108;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => callback.current(), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+}
+
+function FocusTimer({
+  task,
+  categories,
+  onClose,
+}: {
+  task: Task;
+  categories: Category[];
+  onClose: () => void;
+}) {
+  const category = getCategory(task.categoryId, categories);
+  const tones = toneClasses(category.tone);
+  const total = (task.estimateMin ?? DEFAULT_FOCUS_MIN) * 60;
+  const [remaining, setRemaining] = useState(total);
+  const [running, setRunning] = useState(true);
+
+  useTicker(running, () => setRemaining((value) => (value > 0 ? value - 1 : 0)));
+
+  const minutes = Math.floor(remaining / 60);
+  const seconds = remaining % 60;
+  const progress = 1 - remaining / total;
+  const circumference = 2 * Math.PI * 108;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-background/95 mesh-bg p-6 pb-10 pt-12 animate-float-in">
@@ -1433,9 +1717,9 @@ function FocusTimer({ task, onClose }: { task: Task; onClose: () => void }) {
           <CloseIcon />
         </button>
         <span
-          className={`rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wider ${t.bg} ${t.text}`}
+          className={`rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wider ${tones.bg} ${tones.text}`}
         >
-          {cat.emoji} {cat.name}
+          {category.emoji} {category.name}
         </span>
         <div className="size-11" />
       </div>
@@ -1462,8 +1746,8 @@ function FocusTimer({ task, onClose }: { task: Task; onClose: () => void }) {
               stroke="url(#g1)"
               strokeWidth="6"
               strokeLinecap="round"
-              strokeDasharray={C}
-              strokeDashoffset={C * (1 - pct)}
+              strokeDasharray={circumference}
+              strokeDashoffset={circumference * (1 - progress)}
               style={{ transition: "stroke-dashoffset 1s linear" }}
             />
             <defs>
@@ -1476,7 +1760,7 @@ function FocusTimer({ task, onClose }: { task: Task; onClose: () => void }) {
           </svg>
           <div className="text-center">
             <p className="font-arcade text-6xl tracking-tight text-foreground">
-              {String(m).padStart(2, "0")}:{String(s).padStart(2, "0")}
+              {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
             </p>
             <p className="mt-2 font-arcade text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
               {running ? "En curso" : "En pausa"}
@@ -1494,14 +1778,17 @@ function FocusTimer({ task, onClose }: { task: Task; onClose: () => void }) {
           <ResetIcon />
         </button>
         <button
-          onClick={() => setRunning((r) => !r)}
+          onClick={() => setRunning((value) => !value)}
           className="flex h-16 flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-neon-pink to-neon-violet text-base font-bold text-primary-foreground shadow-[var(--shadow-glow-pink)]"
         >
           {running ? <PauseIcon /> : <PlayIcon className="size-5" />}
           {running ? "Pausar" : "Reanudar"}
         </button>
         <button
-          onClick={onClose}
+          onClick={() => {
+            void tasksRepo.complete(task.id);
+            onClose();
+          }}
           className="glass grid h-14 w-14 place-items-center rounded-2xl text-neon-lime"
           aria-label="Completar"
         >
@@ -1509,53 +1796,6 @@ function FocusTimer({ task, onClose }: { task: Task; onClose: () => void }) {
         </button>
       </div>
     </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* VOICE NOTE                                                                 */
-/* -------------------------------------------------------------------------- */
-
-function VoiceNote({ onClose }: { onClose: () => void }) {
-  return (
-    <Sheet onClose={onClose}>
-      <div className="glass-strong rounded-t-[2rem] p-8 text-center">
-        <div className="mx-auto mb-5 h-1 w-12 rounded-full bg-white/20" />
-        <p className="font-arcade text-[11px] uppercase tracking-[0.3em] text-neon-pink">
-          Nota de voz
-        </p>
-        <h2 className="mt-2 font-display text-2xl font-bold">Te estoy escuchando…</h2>
-
-        <div className="my-8 flex items-end justify-center gap-1.5">
-          {[10, 28, 16, 40, 22, 34, 12, 30, 18, 26].map((h, i) => (
-            <span
-              key={i}
-              className="w-1.5 rounded-full bg-gradient-to-t from-neon-pink to-neon-cyan animate-pulse-soft"
-              style={{ height: `${h * 1.6}px`, animationDelay: `${i * 80}ms` }}
-            />
-          ))}
-        </div>
-
-        <p className="mx-auto max-w-xs text-sm italic text-foreground/75">
-          “Comprar regalo para Laura antes del viernes y reservar mesa para la cena del sábado…”
-        </p>
-
-        <div className="mt-8 flex gap-2">
-          <button
-            onClick={onClose}
-            className="glass-soft flex-1 rounded-2xl py-3 text-sm font-semibold"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={onClose}
-            className="flex-[1.4] rounded-2xl bg-gradient-to-r from-neon-pink to-neon-violet py-3 text-sm font-bold text-primary-foreground shadow-[var(--shadow-glow-pink)]"
-          >
-            Guardar nota
-          </button>
-        </div>
-      </div>
-    </Sheet>
   );
 }
 
@@ -1712,20 +1952,6 @@ const BellIcon = ({ className = "size-5" }: IconProps) => (
   >
     <path d="M6 16V11a6 6 0 1112 0v5l1.5 2H4.5z" />
     <path d="M10 21a2 2 0 004 0" />
-  </svg>
-);
-const MicIcon = ({ className = "size-5" }: IconProps) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <rect x="9" y="3" width="6" height="12" rx="3" />
-    <path d="M5 11a7 7 0 0014 0M12 18v3" />
   </svg>
 );
 const CloseIcon = ({ className = "size-5" }: IconProps) => (

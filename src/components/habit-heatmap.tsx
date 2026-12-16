@@ -1,178 +1,135 @@
 import { useMemo, useState } from "react";
-import type { HabitDay, Habit } from "@/lib/mock-data";
+
+import type { DayScore } from "@/domain/scoring";
+import { formatLongDate, isoWeekday, type LogicalDate } from "@/domain/time";
 
 type Props = {
-  history: HabitDay[];
-  habits: Habit[];
-  /** When set, only this habit counts (0 or 1). When null, uses ratio of done/total. */
-  habitId: string | null;
+  /** Puntajes por día lógico, en orden ascendente (SPEC §5.1). */
+  days: DayScore[];
+  /** Texto del encabezado del día seleccionado ("todos los hábitos", "Leer"…). */
+  label?: string;
 };
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const DOW = ["L", "M", "X", "J", "V", "S", "D"];
 
-function levelFor(day: HabitDay, habits: Habit[], habitId: string | null): 0 | 1 | 2 | 3 | 4 {
-  if (habitId) return day.done[habitId] ? 4 : 0;
-  const total = habits.length;
-  if (total === 0) return 0;
-  const done = habits.reduce((n, h) => n + (day.done[h.id] ? 1 : 0), 0);
-  const ratio = done / total;
-  if (ratio === 0) return 0;
-  if (ratio < 0.34) return 1;
-  if (ratio < 0.67) return 2;
-  if (ratio < 1) return 3;
-  return 4;
-}
-
-/** "2026-03-09" → "lunes 9 de marzo" (las fechas del fixture son UTC). */
-function formatCellDate(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("es-ES", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  });
-}
-
 const HEAT_BG = ["bg-heat-0", "bg-heat-1", "bg-heat-2", "bg-heat-3", "bg-heat-4"] as const;
 
-export function HabitHeatmap({ history, habits, habitId }: Props) {
-  const [selected, setSelected] = useState<HabitDay | null>(null);
+function monthOf(date: LogicalDate): number {
+  return Number(date.slice(5, 7)) - 1;
+}
 
-  // Build weekly columns. Monday-first weeks. Pad leading slots so column 0 starts on Monday.
-  const columns = useMemo(() => {
-    if (history.length === 0) return [] as Array<Array<HabitDay | null>>;
-    // Convert JS getUTCDay (0=Sun..6=Sat) to Mon=0..Sun=6
-    const monIdx = (jsDow: number) => (jsDow + 6) % 7;
-    const first = new Date(history[0].date + "T00:00:00Z");
-    const leadPad = monIdx(first.getUTCDay());
-    const cells: Array<HabitDay | null> = [];
-    for (let i = 0; i < leadPad; i++) cells.push(null);
-    cells.push(...history);
-    while (cells.length % 7 !== 0) cells.push(null);
-    const cols: Array<Array<HabitDay | null>> = [];
-    for (let i = 0; i < cells.length; i += 7) cols.push(cells.slice(i, i + 7));
-    return cols;
-  }, [history]);
+function dayOf(date: LogicalDate): number {
+  return Number(date.slice(8, 10));
+}
 
-  // Month labels: for each column, if first non-null cell is in the first week of a month, show that month.
-  const monthLabels = useMemo(() => {
-    return columns.map((col, idx) => {
-      const cell = col.find(Boolean);
-      if (!cell) return "";
-      const d = new Date(cell.date + "T00:00:00Z");
-      // show label only when month changes vs previous column's label OR first column
-      const prev = columns[idx - 1]?.find(Boolean);
-      const prevMonth = prev ? new Date(prev.date + "T00:00:00Z").getUTCMonth() : -1;
-      return d.getUTCMonth() !== prevMonth ? MONTHS[d.getUTCMonth()] : "";
-    });
-  }, [columns]);
+/** Columnas de 7 días (lunes arriba), como el heatmap de contribuciones. */
+function toWeeks(days: DayScore[]): Array<Array<DayScore | null>> {
+  if (days.length === 0) return [];
+  const weeks: Array<Array<DayScore | null>> = [];
+  let current: Array<DayScore | null> = Array.from(
+    { length: isoWeekday(days[0]!.date) - 1 },
+    () => null,
+  );
+
+  for (const day of days) {
+    current.push(day);
+    if (current.length === 7) {
+      weeks.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) {
+    while (current.length < 7) current.push(null);
+    weeks.push(current);
+  }
+  return weeks;
+}
+
+export function HabitHeatmap({ days, label }: Props) {
+  const [selected, setSelected] = useState<DayScore | null>(null);
+  const weeks = useMemo(() => toWeeks(days), [days]);
 
   return (
-    <div>
-      <div className="overflow-x-auto no-scrollbar">
-        <div className="inline-flex flex-col gap-1">
-          {/* Month row */}
-          <div className="flex gap-[3px] pl-6">
-            {monthLabels.map((m, i) => (
-              <div
-                key={i}
-                className="w-[12px] shrink-0 text-[9px] uppercase tracking-widest text-muted-foreground"
+    <div className="flex flex-col gap-3">
+      <div className="-mx-1 overflow-x-auto px-1 no-scrollbar">
+        <div className="inline-flex gap-[3px]">
+          <div className="mr-1 flex flex-col gap-[3px] pt-[14px]">
+            {DOW.map((letter, index) => (
+              <span
+                key={letter}
+                className="h-[11px] text-[8px] leading-[11px] text-muted-foreground"
+                aria-hidden={index % 2 === 1}
               >
-                {m}
-              </div>
+                {index % 2 === 0 ? letter : ""}
+              </span>
             ))}
           </div>
-          <div className="flex gap-[3px]">
-            {/* Day-of-week column */}
-            <div className="flex flex-col gap-[3px] pr-1 pt-px">
-              {DOW.map((d, i) => (
-                <div
-                  key={d}
-                  className="grid h-[12px] w-4 place-items-center text-[9px] uppercase text-muted-foreground"
-                  style={{ visibility: i % 2 === 0 ? "visible" : "hidden" }}
-                >
-                  {d}
-                </div>
-              ))}
-            </div>
-            {columns.map((col, ci) => (
-              <div key={ci} className="flex flex-col gap-[3px]">
-                {col.map((cell, ri) => {
-                  if (!cell) return <div key={ri} className="h-[12px] w-[12px] rounded-[2px]" />;
-                  const lvl = levelFor(cell, habits, habitId);
-                  const isSel = selected?.date === cell.date;
+
+          {weeks.map((week, weekIndex) => {
+            const first = week.find((day): day is DayScore => day !== null);
+            const previous = weeks[weekIndex - 1]?.find((day): day is DayScore => day !== null);
+            const showMonth =
+              first !== undefined &&
+              (previous === undefined || monthOf(previous.date) !== monthOf(first.date));
+
+            return (
+              <div key={first?.date ?? `week-${weekIndex}`} className="flex flex-col gap-[3px]">
+                <span className="h-[11px] text-[8px] leading-[11px] text-muted-foreground">
+                  {showMonth && first ? MONTHS[monthOf(first.date)] : ""}
+                </span>
+                {week.map((day, dayIndex) => {
+                  if (!day) {
+                    return <span key={`empty-${weekIndex}-${dayIndex}`} className="size-[11px]" />;
+                  }
+                  const level = day.level ?? 0;
+                  const isSelected = selected?.date === day.date;
                   return (
                     <button
-                      key={ri}
-                      onClick={() => setSelected(cell)}
-                      aria-label={`${formatCellDate(cell.date)}: nivel ${lvl} de 4`}
-                      className={`h-[12px] w-[12px] rounded-[2px] border transition ${HEAT_BG[lvl]} ${
-                        isSel ? "border-foreground" : "border-white/5"
+                      key={day.date}
+                      type="button"
+                      onClick={() => setSelected(isSelected ? null : day)}
+                      aria-label={`${formatLongDate(day.date)}: ${
+                        day.percent === null ? "sin datos" : `${Math.round(day.percent)} %`
                       }`}
+                      className={`size-[11px] rounded-[2px] transition ${HEAT_BG[level]} ${
+                        day.isRest ? "ring-1 ring-white/25" : ""
+                      } ${isSelected ? "outline outline-1 outline-accent" : ""}`}
                     />
                   );
                 })}
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Legend */}
-      <div className="mt-4 flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-          {history.length} días
-        </span>
-        <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-muted-foreground">
-          <span>menos</span>
-          {HEAT_BG.map((c, i) => (
-            <span key={i} className={`h-[10px] w-[10px] rounded-[2px] ${c}`} />
+      <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+        <span>{label ?? ""}</span>
+        <span className="flex items-center gap-1">
+          menos
+          {HEAT_BG.map((background) => (
+            <span key={background} className={`size-[9px] rounded-[2px] ${background}`} />
           ))}
-          <span>más</span>
-        </div>
+          más
+        </span>
       </div>
 
-      {/* Selected day detail */}
       {selected && (
-        <div className="mt-4 rounded-lg border border-white/8 bg-white/[0.02] p-3">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-foreground/90">
-              {new Date(selected.date + "T00:00:00Z").toLocaleDateString("es-ES", {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-                timeZone: "UTC",
-              })}
-            </p>
-            <button
-              onClick={() => setSelected(null)}
-              className="text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground"
-            >
-              cerrar
-            </button>
-          </div>
-          <ul className="mt-2 space-y-1">
-            {habits.map((h) => {
-              const ok = selected.done[h.id];
-              return (
-                <li key={h.id} className="flex items-center gap-2 text-xs">
-                  <span
-                    className={`grid size-4 place-items-center rounded-sm border ${
-                      ok
-                        ? "bg-accent/80 border-accent text-accent-foreground"
-                        : "border-white/15 text-transparent"
-                    }`}
-                  >
-                    ✓
-                  </span>
-                  <span className={ok ? "text-foreground/90" : "text-foreground/40 line-through"}>
-                    {h.name}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+        <div className="rounded-md border border-white/8 bg-white/[0.02] p-3">
+          <p className="text-xs text-foreground/90 first-letter:uppercase">
+            {formatLongDate(selected.date)}
+            {selected.isRest ? " · descanso" : ""}
+          </p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {selected.percent === null
+              ? "Sin hábitos activos ese día."
+              : `${Math.round(selected.percent)} % · ${selected.points} de ${selected.expected} puntos`}
+            {selected.hasUncoveredFall ? " · hubo una caída" : ""}
+          </p>
+          <p className="mt-1 text-[10px] uppercase tracking-widest text-muted-foreground">
+            día {dayOf(selected.date)}
+          </p>
         </div>
       )}
     </div>

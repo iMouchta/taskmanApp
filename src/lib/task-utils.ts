@@ -1,23 +1,28 @@
-import { CATEGORIES, type Category, type TaskPriority, type TaskStatus } from "@/lib/mock-data";
+import type { Category, TaskPriority, TaskStatus, Tone } from "@/domain/schemas";
 
 /**
- * Helpers de presentación del prototipo.
+ * Helpers de presentación de las pantallas del prototipo.
  *
- * Provisional: en la Fase 2 las categorías salen de Dexie y el formateo de
- * fechas pasa a `src/domain/time.ts` (SPEC §2.3). Aquí las fechas del fixture
- * son UTC y se formatean siempre con `timeZone: "UTC"` para que el día no se
- * desplace en husos negativos.
+ * Las categorías vienen de Dexie (Fase 2) y las fechas se formatean con
+ * `src/domain/time.ts`; aquí solo quedan etiquetas y clases de tono.
  */
 
-const FALLBACK_CATEGORY: Category = {
+const FALLBACK_CATEGORY = {
   id: "sin-categoria",
   name: "Sin categoría",
   emoji: "·",
-  tone: "cyan",
+  tone: "cyan" as const,
 };
 
-export function getCategory(categoryId: string): Category {
-  return CATEGORIES.find((c) => c.id === categoryId) ?? FALLBACK_CATEGORY;
+export type DisplayCategory = Pick<Category, "id" | "name" | "emoji" | "tone">;
+
+/** La categoría de un registro, o una neutra si no tiene o ya no existe. */
+export function getCategory(
+  categoryId: string | null,
+  categories: readonly DisplayCategory[],
+): DisplayCategory {
+  if (categoryId === null) return FALLBACK_CATEGORY;
+  return categories.find((category) => category.id === categoryId) ?? FALLBACK_CATEGORY;
 }
 
 const PRIORITY_LABELS: Record<TaskPriority, string> = {
@@ -34,36 +39,12 @@ const STATUS_LABELS: Record<TaskStatus, string> = {
   pending: "Pendiente",
   in_progress: "En curso",
   completed: "Hecha",
+  discarded: "Descartada",
 };
 
 export function statusLabel(status: TaskStatus): string {
   return STATUS_LABELS[status];
 }
-
-/** Formatea "YYYY-MM-DD" como "lunes 3 de marzo" (es-ES, siempre en UTC). */
-export function formatDay(isoDate: string): string {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  return date.toLocaleDateString("es-ES", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  });
-}
-
-/** "YYYY-MM-DD" de una fecha, en UTC (provisional, ver nota de arriba). */
-export function isoUtc(date: Date): string {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(
-    date.getUTCDate(),
-  ).padStart(2, "0")}`;
-}
-
-/** Día de hoy en UTC. Lo reemplaza `today(now, settings)` de src/domain/time.ts. */
-export function todayIsoUtc(): string {
-  return isoUtc(new Date());
-}
-
-export type Tone = Category["tone"];
 
 type ToneClasses = {
   bg: string;

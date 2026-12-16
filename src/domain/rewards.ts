@@ -136,22 +136,23 @@ export function replayLedger(
     let stepLost = 0;
     if (entry.kind === "grant") {
       granted += entry.units;
+      const before = balance;
       balance += entry.units;
       if (options.maxStock !== null && balance > options.maxStock) {
-        stepLost = balance - options.maxStock;
-        balance = options.maxStock;
+        // Si la reserva ya estaba por encima del tope (por un ajuste manual),
+        // el grant no la baja: simplemente se pierde entero.
+        const ceiling = Math.max(options.maxStock, before);
+        stepLost = balance - ceiling;
+        balance = ceiling;
         lost += stepLost;
       }
     } else if (entry.kind === "redeem") {
       redeemed += entry.units;
       balance -= entry.units;
     } else {
+      // Los ajustes son intención explícita (saldo inicial o corrección):
+      // el tope solo recorta lo que otorga el cierre semanal (SPEC §6.2).
       balance += entry.units;
-      if (options.maxStock !== null && balance > options.maxStock) {
-        stepLost = balance - options.maxStock;
-        balance = options.maxStock;
-        lost += stepLost;
-      }
     }
     steps.push({ entry, balance, lost: stepLost });
   }

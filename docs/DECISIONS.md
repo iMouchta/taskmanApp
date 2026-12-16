@@ -179,3 +179,38 @@ sorpresas. Sin fecha programada explícita pero con plazo, la tarea se planifica
 Contexto: la regla 1 de CLAUDE.md (dominio puro, el "ahora" entra como parámetro) es fácil de romper sin darse cuenta.
 Decisión: `tests/domain-purity.test.ts` recorre los módulos de `src/domain` y falla si aparece un import de React,
 Dexie, servidor, `node:*` o UI, o una lectura implícita del reloj (`Date.now()`, `new Date()`, `performance.now()`).
+
+## D-025 · `indexedDB` global en los tests (2026-12-15)
+
+Contexto: pasarle a Dexie una `IDBFactory` por instancia (`new FluxDatabase(name, { indexedDB })`) funciona para leer y
+escribir, pero **`liveQuery` nunca emite**: Dexie captura la API al importarse y su plumbing de observabilidad usa la
+global.
+Decisión: `fake-indexeddb/auto` en los setup de Vitest (`tests/setup-node.ts` y `tests/setup-ui.ts`), que corren antes
+que los módulos de test, y una base con nombre único por test para aislarlos.
+
+## D-026 · El reloj del cliente es un store externo (2026-12-15)
+
+Contexto: `eslint-plugin-react-hooks` v7 prohíbe `Date.now()` en el render (`react-hooks/purity`) y `setState` dentro de
+un efecto (`set-state-in-effect`), que es como se escribiría `useToday` de forma ingenua.
+Decisión: `src/data/clock.ts` publica la fecha lógica como store observable y los hooks la leen con
+`useSyncExternalStore`. El store se reprograma al final del día lógico y al volver la app a primer plano; el dominio
+sigue sin tocar el reloj.
+
+## D-027 · El tope de la reserva solo recorta los grants (2026-12-15)
+
+Contexto: `replayLedger` aplicaba `maxStock` también a los ajustes manuales, así que un "saldo inicial 7" con tope 6 se
+recortaba solo y, peor, un grant posterior podía **bajar** un saldo que ya estaba por encima del tope.
+Decisión: el tope se aplica únicamente en los grants del cierre semanal, como dice el SPEC §6.2. Un ajuste es intención
+explícita y se respeta; si la reserva ya está llena, el grant se pierde entero y se informa.
+
+## D-028 · `target`/`lib` en ES2023 (2026-12-15)
+
+Contexto: el dominio y los repos usan `Array.prototype.findLast` para buscar la versión vigente de un hábito.
+Decisión: subir `target` y `lib` de ES2022 a ES2023. Chrome/Android ≥ 97 lo soporta y la PWA es solo para Android.
+
+## D-029 · Sin notas de tareas ni nota de voz (2026-12-15)
+
+Contexto: el prototipo traía `task.notes`, una hoja "Nota de voz" y un botón de micrófono; CLAUDE.md lo prohíbe
+("Notas en tareas").
+Decisión: eliminados en la Fase 2 al conectar la UI con Dexie. El detalle de la tarea muestra ahora subtareas y plazo,
+que sí están en el SPEC §8.1.

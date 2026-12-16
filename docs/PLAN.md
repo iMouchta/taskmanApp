@@ -59,14 +59,14 @@ igual que antes con las fuentes locales; existe el mapa del prototipo en la Bit�
 
 ## Fase 2 — Persistencia local
 
-- [ ] `data/db.ts` (Dexie, esquema ARCHITECTURE §4.5), repos con soft delete y outbox transaccional.
-- [ ] Hooks reactivos (`useLiveQuery`): `useSettings`, `useToday` (se actualiza al cruzar la hora de corte),
+- [x] `data/db.ts` (Dexie, esquema ARCHITECTURE §4.5), repos con soft delete y outbox transaccional.
+- [x] Hooks reactivos (`useLiveQuery`): `useSettings`, `useToday` (se actualiza al cruzar la hora de corte),
       `useHabits`, `useDayScores(range)`, `useWeekScore`, `useTasks(view)`, `useRewardBalance`, `useAccounts`…
-- [ ] `seed.ts`: categorías de tareas (las del prototipo), categorías de finanzas, settings por defecto;
+- [x] `seed.ts`: categorías de tareas (las del prototipo), categorías de finanzas, settings por defecto;
       fixture de desarrollo con 120 días de historia **generada con el dominio y fechas lógicas correctas**
       (reemplaza `buildHabitHistory`).
-- [ ] Eliminar el uso de `mock-data.ts` en la UI (borrarlo al final de la fase).
-- [ ] Tests de repos con `fake-indexeddb` (escritura + outbox en la misma transacción, soft delete, coalescencia).
+- [x] Eliminar el uso de `mock-data.ts` en la UI (borrarlo al final de la fase).
+- [x] Tests de repos con `fake-indexeddb` (escritura + outbox en la misma transacción, soft delete, coalescencia).
 
 **Aceptación**: los datos persisten al recargar; la app funciona con la red desactivada en DevTools; ninguna pantalla
 importa `mock-data`.
@@ -318,3 +318,46 @@ nunca estuvo versionado aquí. Llegó como carpeta `prototipo/` (ver D-013) y de
   con las Fases 6 y 11.
 - `projection()` solo proyecta el porcentaje semanal; la variante "qué falta para la siguiente recompensa" la resuelve
   `nextTier()` y se compone en la UI de la Fase 4.
+
+### Fase 2 — Persistencia local · 2026-12-15
+
+**Hecho**
+
+- `src/data/db.ts`: Dexie 4 con el esquema de ARCHITECTURE §4.5, más `outbox` y `meta`. Instancia única conmutable
+  (`setDatabase`) para que los tests usen la suya.
+- `src/data/repos/`: `settings`, `categories`, `routines`, `habits`, `logs`, `restDays`, `rewards`, `tasks`, `finance`.
+  Toda escritura pasa por `base.ts`, que guarda el registro y encola su snapshot **en la misma transacción**
+  (ARCHITECTURE §5.1), con soft delete y deshacer en todo.
+- El outbox coalesce por `table+recordId` y `acknowledge` solo borra lo que no se volvió a tocar mientras viajaba.
+- Reglas del SPEC que viven en los repos: versionado de hábitos al cambiar frecuencia/medida/dificultad (y "aplicar
+  también al pasado"), cupo mensual de descansos, caída cubierta con la reserva (registro + `redeem` en una
+  transacción, y al borrar la caída se borra el uso), cierre semanal idempotente.
+- `src/data/hooks/`: `useSettings`, `useTimeSettings`, `useToday`, `useNow`, `useHabits`, `useActiveHabits`,
+  `useHabitsForDay`, `useDayScore`, `useDayScores`, `useHabitDayScores`, `useWeekScore`, `useGlobalStreak`,
+  `useHabitStreak`, `useQuitMetrics`, `useRestDays`, `useTasks`, `useTaskViews`, `useCategories`, `useRoutines`,
+  `useRewards`, `useRewardStates`, `useRewardBalance`, `useReserveForHabit`, `useLedger`, `useAccounts`,
+  `useAccountBalances`, `useTotalBalance`, `useMonthFinance`, `useSyncStatus`.
+- `src/data/seed.ts`: ajustes, 5 categorías, 3 rutinas, 12 categorías de finanzas, los 4 hábitos del SPEC §3.3 y la
+  recompensa "Cigarrillo"; fixture de desarrollo determinista con 120 días de historia generada con el dominio.
+- `src/data/bootstrap.ts`: siembra al abrir, sin bloquear la UI; el fixture solo en `dev`.
+- La UI ya no usa datos simulados: `src/lib/mock-data.ts` **borrado**, `index.tsx` reescrito sobre los hooks y el
+  heatmap reconstruido sobre `DayScore[]` del dominio (incluye días de descanso y caídas).
+- 303 tests (19 archivos): repos con `fake-indexeddb`, recompensas, siembra y 11 tests de hooks y heatmap en jsdom,
+  entre ellos el cambio de día al cruzar la hora de corte.
+- `typecheck`, `lint`, `test` y `build` en verde; `vite dev` sirve la ruta sin errores.
+
+**Decisiones**
+
+- D-025 (`indexedDB` global en los tests), D-026 (reloj como store externo), D-027 (el tope solo recorta grants),
+  D-028 (ES2023), D-029 (fuera notas de tareas y nota de voz).
+
+**Pendiente / desvíos**
+
+- El prototipo aún se ve igual (paleta `--neon-*`): el rediseño noir pantalla por pantalla llega en las Fases 3 a 5
+  (D-017). Hoy ya muestra los hábitos del día y el puntaje real, pero no el mazo ni el anillo definitivos.
+- Faltan por conectar a la UI las pantallas de Recompensas y Finanzas (Fases 4 y 10); sus hooks ya existen y se ven
+  resumidos en el perfil.
+- `useSyncStatus` solo informa del outbox: el motor de sync y `lastSyncAt`/`lastSyncError` llegan en la Fase 6.
+- "Funciona con la red desactivada" es estructuralmente cierto (la app no hace ninguna petición todavía); queda
+  verificarlo en el teléfono en la lista final.
+

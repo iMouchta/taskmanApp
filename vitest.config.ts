@@ -16,6 +16,7 @@ export default defineConfig({
             "src/server/**/*.test.ts",
             "tests/**/*.test.ts",
           ],
+          setupFiles: ["./tests/setup-node.ts"],
         },
       },
       {
@@ -26,6 +27,7 @@ export default defineConfig({
           include: [
             "src/components/**/*.test.tsx",
             "src/routes/**/*.test.tsx",
+            "src/data/**/*.test.tsx",
             "src/hooks/**/*.test.ts?(x)",
           ],
           setupFiles: ["./tests/setup-ui.ts"],
