@@ -75,19 +75,19 @@ importa `mock-data`.
 
 ## Fase 3 — Hoy, Hábitos y Rutinas
 
-- [ ] `AppShell`: cabecera con fecha lógica, racha global, anillo de puntaje, chip de reserva; navegación inferior de 5
+- [x] `AppShell`: cabecera con fecha lógica, racha global, anillo de puntaje, chip de reserva; navegación inferior de 5
       pestañas con safe areas.
-- [ ] Hoy (SPEC §11.1) completo excepto tareas (placeholder) y mazo.
-- [ ] Registrar hábito: toque = registrar/deshacer (check); mantener = hoja con valor (duración/cantidad) y fecha
+- [x] Hoy (SPEC §11.1) completo excepto tareas (placeholder) y mazo.
+- [x] Registrar hábito: toque = registrar/deshacer (check); mantener = hoja con valor (duración/cantidad) y fecha
       (permite días pasados).
-- [ ] Registrar caída: hoja con stepper, fecha, y toggle de reserva (la reserva puede mostrarse en 0 hasta la Fase 4).
-- [ ] Marcar/desmarcar día de descanso con cupo mensual y aviso de que los hábitos malos siguen contando.
-- [ ] CRUD de hábitos con versiones ("desde hoy" / "también al pasado"), archivar, eliminar con confirmación.
-- [ ] Rutinas: CRUD, reordenar rutinas y hábitos dentro (arrastrar con alternativa accesible).
-- [ ] **Heatmap refactorizado**: recibe `DayScore[]`; celdas vacías antes del inicio y en el futuro; marca de descanso y
+- [x] Registrar caída: hoja con stepper, fecha, y toggle de reserva (la reserva puede mostrarse en 0 hasta la Fase 4).
+- [x] Marcar/desmarcar día de descanso con cupo mensual y aviso de que los hábitos malos siguen contando.
+- [x] CRUD de hábitos con versiones ("desde hoy" / "también al pasado"), archivar, eliminar con confirmación.
+- [x] Rutinas: CRUD, reordenar rutinas y hábitos dentro (arrastrar con alternativa accesible).
+- [x] **Heatmap refactorizado**: recibe `DayScore[]`; celdas vacías antes del inicio y en el futuro; marca de descanso y
       de caída no cubierta; se desplaza al final (hoy) al montar; detalle del día seleccionado con hábitos, caídas,
       puntos y enlace a `/resumen/dia/$fecha`; `aria-label` legible en español. Mantener el aspecto actual.
-- [ ] Hábitos (`/habitos`) y detalle (`/habitos/$id`) según SPEC §11.2.
+- [x] Hábitos (`/habitos`) y detalle (`/habitos/$id`) según SPEC §11.2.
 
 **Aceptación**: los casos de SPEC §13 (1, 5, 6, 7, 11) se pueden verificar a mano en la UI; el heatmap coincide con los
 tests de `scoring`.
@@ -361,3 +361,29 @@ nunca estuvo versionado aquí. Llegó como carpeta `prototipo/` (ver D-013) y de
 - "Funciona con la red desactivada" es estructuralmente cierto (la app no hace ninguna petición todavía); queda
   verificarlo en el teléfono en la lista final.
 
+
+### Fase 3 — 2026-12-15
+
+**Hecho.** `AppShell` (cabecera con la fecha lógica, aviso "aún cuenta como ayer" antes del corte, racha global, chip de
+reserva, anillo de puntaje que muestra "—" cuando no hay hábitos activos, menú con Rutinas / Recompensas / Ajustes) y
+navegación inferior de 5 pestañas con safe areas. Hoy (`/`) reescrito según SPEC §11.1: rutina del bloque actual
+primero, resto de hábitos agrupados por rutina, fila compacta de hábitos malos con días limpios y "Registrar caída",
+tareas de hoy (lista simple; la pantalla llega en la Fase 5), botón de Revisión rápida (placeholder de mazo) y hoja
+"Añadir". Registro por toque y por mantener presionado (`HabitCheck` + `HabitLogSheet` con valor y día, sin días
+futuros), caída con stepper y cobertura de reserva, y día de descanso con cupo mensual y aviso de que los hábitos malos
+siguen contando. `/habitos` con heatmap de 17 semanas, resumen de la semana con lo que falta para el umbral y los tiers
+próximos, y listas de hábitos buenos y malos; `/habitos/$id` con estadísticas, heatmap propio, cumplimiento por día de
+la semana, historial de registros con deshacer, editar, archivar y eliminar con confirmación. `/rutinas` con CRUD y
+reordenar (asa de arrastre + botones). El heatmap nuevo (`components/heatmap/Heatmap.tsx` + `DayDetail.tsx`) sustituye a
+`components/habit-heatmap.tsx`, que se eliminó. `__root.tsx` monta la siembra y el `Toaster`.
+
+**Decisiones.** D-030 (lista reordenable propia, sin `@use-gesture/react`), D-031 (el descanso se anuncia aunque no haya
+hábitos debidos), D-032 (arranque y avisos en la raíz). Hooks nuevos: `useWeekProjection`, `useHabitRate`,
+`useWeekdayPerformance`.
+
+**Estado.** `typecheck`, `lint` y `build` en verde; 316 tests en 21 archivos (13 nuevos de UI: heatmap, registro por
+toque y mantener, cupo de descanso, lista reordenable).
+
+**Pendiente.** Las tareas de Hoy son una lista simple y Revisión rápida es un placeholder hasta la Fase 5; la reserva
+muestra el saldo real pero su CRUD y el cierre semanal llegan en la Fase 4. Falta la verificación a mano en el teléfono
+de los casos SPEC §13 (1, 5, 6, 7, 11).

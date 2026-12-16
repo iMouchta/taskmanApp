@@ -10,33 +10,167 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AjustesRouteImport } from './routes/ajustes'
+import { Route as FinanzasRouteImport } from './routes/finanzas'
+import { Route as ProgresoRouteImport } from './routes/progreso'
+import { Route as RecompensasRouteImport } from './routes/recompensas'
+import { Route as RevisionRouteImport } from './routes/revision'
+import { Route as RutinasRouteImport } from './routes/rutinas'
+import { Route as TareasRouteImport } from './routes/tareas'
+import { Route as HabitosIndexRouteImport } from './routes/habitos.index'
+import { Route as HabitosIdRouteImport } from './routes/habitos.$id'
+import { Route as ResumenDiaFechaRouteImport } from './routes/resumen.dia.$fecha'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AjustesRoute = AjustesRouteImport.update({
+  id: '/ajustes',
+  path: '/ajustes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanzasRoute = FinanzasRouteImport.update({
+  id: '/finanzas',
+  path: '/finanzas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProgresoRoute = ProgresoRouteImport.update({
+  id: '/progreso',
+  path: '/progreso',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecompensasRoute = RecompensasRouteImport.update({
+  id: '/recompensas',
+  path: '/recompensas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RevisionRoute = RevisionRouteImport.update({
+  id: '/revision',
+  path: '/revision',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RutinasRoute = RutinasRouteImport.update({
+  id: '/rutinas',
+  path: '/rutinas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TareasRoute = TareasRouteImport.update({
+  id: '/tareas',
+  path: '/tareas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitosIndexRoute = HabitosIndexRouteImport.update({
+  id: '/habitos/',
+  path: '/habitos/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitosIdRoute = HabitosIdRouteImport.update({
+  id: '/habitos/$id',
+  path: '/habitos/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResumenDiaFechaRoute = ResumenDiaFechaRouteImport.update({
+  id: '/resumen/dia/$fecha',
+  path: '/resumen/dia/$fecha',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ajustes': typeof AjustesRoute
+  '/finanzas': typeof FinanzasRoute
+  '/progreso': typeof ProgresoRoute
+  '/recompensas': typeof RecompensasRoute
+  '/revision': typeof RevisionRoute
+  '/rutinas': typeof RutinasRoute
+  '/tareas': typeof TareasRoute
+  '/habitos/$id': typeof HabitosIdRoute
+  '/habitos/': typeof HabitosIndexRoute
+  '/resumen/dia/$fecha': typeof ResumenDiaFechaRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ajustes': typeof AjustesRoute
+  '/finanzas': typeof FinanzasRoute
+  '/progreso': typeof ProgresoRoute
+  '/recompensas': typeof RecompensasRoute
+  '/revision': typeof RevisionRoute
+  '/rutinas': typeof RutinasRoute
+  '/tareas': typeof TareasRoute
+  '/habitos/$id': typeof HabitosIdRoute
+  '/habitos': typeof HabitosIndexRoute
+  '/resumen/dia/$fecha': typeof ResumenDiaFechaRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ajustes': typeof AjustesRoute
+  '/finanzas': typeof FinanzasRoute
+  '/progreso': typeof ProgresoRoute
+  '/recompensas': typeof RecompensasRoute
+  '/revision': typeof RevisionRoute
+  '/rutinas': typeof RutinasRoute
+  '/tareas': typeof TareasRoute
+  '/habitos/$id': typeof HabitosIdRoute
+  '/habitos/': typeof HabitosIndexRoute
+  '/resumen/dia/$fecha': typeof ResumenDiaFechaRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/ajustes'
+    | '/finanzas'
+    | '/progreso'
+    | '/recompensas'
+    | '/revision'
+    | '/rutinas'
+    | '/tareas'
+    | '/habitos/$id'
+    | '/habitos/'
+    | '/resumen/dia/$fecha'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/ajustes'
+    | '/finanzas'
+    | '/progreso'
+    | '/recompensas'
+    | '/revision'
+    | '/rutinas'
+    | '/tareas'
+    | '/habitos/$id'
+    | '/habitos'
+    | '/resumen/dia/$fecha'
+  id:
+    | '__root__'
+    | '/'
+    | '/ajustes'
+    | '/finanzas'
+    | '/progreso'
+    | '/recompensas'
+    | '/revision'
+    | '/rutinas'
+    | '/tareas'
+    | '/habitos/$id'
+    | '/habitos/'
+    | '/resumen/dia/$fecha'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AjustesRoute: typeof AjustesRoute
+  FinanzasRoute: typeof FinanzasRoute
+  ProgresoRoute: typeof ProgresoRoute
+  RecompensasRoute: typeof RecompensasRoute
+  RevisionRoute: typeof RevisionRoute
+  RutinasRoute: typeof RutinasRoute
+  TareasRoute: typeof TareasRoute
+  HabitosIdRoute: typeof HabitosIdRoute
+  HabitosIndexRoute: typeof HabitosIndexRoute
+  ResumenDiaFechaRoute: typeof ResumenDiaFechaRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +182,91 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ajustes': {
+      id: '/ajustes'
+      path: '/ajustes'
+      fullPath: '/ajustes'
+      preLoaderRoute: typeof AjustesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/finanzas': {
+      id: '/finanzas'
+      path: '/finanzas'
+      fullPath: '/finanzas'
+      preLoaderRoute: typeof FinanzasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/progreso': {
+      id: '/progreso'
+      path: '/progreso'
+      fullPath: '/progreso'
+      preLoaderRoute: typeof ProgresoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recompensas': {
+      id: '/recompensas'
+      path: '/recompensas'
+      fullPath: '/recompensas'
+      preLoaderRoute: typeof RecompensasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/revision': {
+      id: '/revision'
+      path: '/revision'
+      fullPath: '/revision'
+      preLoaderRoute: typeof RevisionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rutinas': {
+      id: '/rutinas'
+      path: '/rutinas'
+      fullPath: '/rutinas'
+      preLoaderRoute: typeof RutinasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tareas': {
+      id: '/tareas'
+      path: '/tareas'
+      fullPath: '/tareas'
+      preLoaderRoute: typeof TareasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habitos/': {
+      id: '/habitos/'
+      path: '/habitos'
+      fullPath: '/habitos/'
+      preLoaderRoute: typeof HabitosIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habitos/$id': {
+      id: '/habitos/$id'
+      path: '/habitos/$id'
+      fullPath: '/habitos/$id'
+      preLoaderRoute: typeof HabitosIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/resumen/dia/$fecha': {
+      id: '/resumen/dia/$fecha'
+      path: '/resumen/dia/$fecha'
+      fullPath: '/resumen/dia/$fecha'
+      preLoaderRoute: typeof ResumenDiaFechaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AjustesRoute: AjustesRoute,
+  FinanzasRoute: FinanzasRoute,
+  ProgresoRoute: ProgresoRoute,
+  RecompensasRoute: RecompensasRoute,
+  RevisionRoute: RevisionRoute,
+  RutinasRoute: RutinasRoute,
+  TareasRoute: TareasRoute,
+  HabitosIdRoute: HabitosIdRoute,
+  HabitosIndexRoute: HabitosIndexRoute,
+  ResumenDiaFechaRoute: ResumenDiaFechaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

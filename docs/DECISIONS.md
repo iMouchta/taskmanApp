@@ -214,3 +214,26 @@ Contexto: el prototipo traía `task.notes`, una hoja "Nota de voz" y un botón d
 ("Notas en tareas").
 Decisión: eliminados en la Fase 2 al conectar la UI con Dexie. El detalle de la tarea muestra ahora subtareas y plazo,
 que sí están en el SPEC §8.1.
+
+## D-030 · Reordenar: asa de arrastre con botones equivalentes (2026-12-15)
+
+Contexto: la Fase 3 pide reordenar rutinas y hábitos arrastrando, con alternativa accesible, y CLAUDE.md exige que todo
+gesto tenga un botón equivalente.
+Decisión: un solo componente, `components/ui/sortable-list.tsx`, con asa (`⠿`, `touch-none`, pointer capture) y botones
+de subir/bajar de 44 px en cada fila. La altura de fila se mide al empezar el arrastre y vive en el estado, no en un ref
+leído durante el render (`react-hooks/refs`). Sin `@use-gesture/react`: un arrastre vertical de una lista no justifica
+la dependencia.
+
+## D-031 · Un día de descanso sin hábitos debidos también se anuncia (2026-12-15)
+
+Contexto: el `aria-label` del heatmap devolvía solo "sin hábitos activos" cuando `percent` era `null`, de modo que un
+día de descanso sin hábitos debidos se leía igual que un día fuera de rango.
+Decisión: `describe()` compone las partes: el porcentaje (o "sin hábitos activos"), "día de descanso" y "con una caída".
+Así el lector de pantalla distingue los tres casos del SPEC §13.7.
+
+## D-032 · El arranque y los avisos viven en `__root.tsx` (2026-12-15)
+
+Contexto: `useBootstrap()` estaba en `routes/index.tsx` (prototipo), así que la siembra solo ocurría si la primera
+pantalla abierta era Hoy, y `<Toaster />` no estaba montado en ninguna parte.
+Decisión: ambos van en el componente raíz. La siembra no bloquea el render y los avisos con deshacer funcionan en todas
+las pantallas.

@@ -9,6 +9,8 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { Toaster } from "../components/ui";
+import { useBootstrap } from "../data/bootstrap";
 import { reportError } from "../lib/report-error";
 import appCss from "../styles.css?url";
 
@@ -111,6 +113,14 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+  // Siembra la base local la primera vez; no bloquea el render.
+  useBootstrap();
+
   // Las rutas anidadas se renderizan aquí: quitar <Outlet /> rompe toda la app.
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <Toaster />
+    </>
+  );
 }
