@@ -15,7 +15,8 @@
     "flux:hash-password": "tsx scripts/hash-password.ts",
     "flux:vapid": "tsx scripts/gen-vapid.ts",
     "flux:backup": "tsx scripts/backup.ts",
-    "flux:icons": "tsx scripts/gen-icons.ts"
+    "flux:icons": "tsx scripts/gen-icons.ts",
+    "start": "node scripts/serve.mjs"
   },
   "dependencies": {
     "@date-fns/tz": "1.5.0",

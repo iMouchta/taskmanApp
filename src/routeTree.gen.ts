@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AjustesRouteImport } from './routes/ajustes'
 import { Route as FinanzasRouteImport } from './routes/finanzas'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as ProgresoRouteImport } from './routes/progreso'
 import { Route as RecompensasRouteImport } from './routes/recompensas'
 import { Route as RevisionRouteImport } from './routes/revision'
@@ -34,6 +35,11 @@ const AjustesRoute = AjustesRouteImport.update({
 const FinanzasRoute = FinanzasRouteImport.update({
   id: '/finanzas',
   path: '/finanzas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProgresoRoute = ProgresoRouteImport.update({
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ajustes': typeof AjustesRoute
   '/finanzas': typeof FinanzasRoute
+  '/login': typeof LoginRoute
   '/progreso': typeof ProgresoRoute
   '/recompensas': typeof RecompensasRoute
   '/revision': typeof RevisionRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ajustes': typeof AjustesRoute
   '/finanzas': typeof FinanzasRoute
+  '/login': typeof LoginRoute
   '/progreso': typeof ProgresoRoute
   '/recompensas': typeof RecompensasRoute
   '/revision': typeof RevisionRoute
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/ajustes': typeof AjustesRoute
   '/finanzas': typeof FinanzasRoute
+  '/login': typeof LoginRoute
   '/progreso': typeof ProgresoRoute
   '/recompensas': typeof RecompensasRoute
   '/revision': typeof RevisionRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ajustes'
     | '/finanzas'
+    | '/login'
     | '/progreso'
     | '/recompensas'
     | '/revision'
@@ -136,6 +146,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ajustes'
     | '/finanzas'
+    | '/login'
     | '/progreso'
     | '/recompensas'
     | '/revision'
@@ -149,6 +160,7 @@ export interface FileRouteTypes {
     | '/'
     | '/ajustes'
     | '/finanzas'
+    | '/login'
     | '/progreso'
     | '/recompensas'
     | '/revision'
@@ -163,6 +175,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AjustesRoute: typeof AjustesRoute
   FinanzasRoute: typeof FinanzasRoute
+  LoginRoute: typeof LoginRoute
   ProgresoRoute: typeof ProgresoRoute
   RecompensasRoute: typeof RecompensasRoute
   RevisionRoute: typeof RevisionRoute
@@ -194,6 +207,13 @@ declare module '@tanstack/react-router' {
       path: '/finanzas'
       fullPath: '/finanzas'
       preLoaderRoute: typeof FinanzasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/progreso': {
@@ -259,6 +279,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AjustesRoute: AjustesRoute,
   FinanzasRoute: FinanzasRoute,
+  LoginRoute: LoginRoute,
   ProgresoRoute: ProgresoRoute,
   RecompensasRoute: RecompensasRoute,
   RevisionRoute: RevisionRoute,

@@ -124,15 +124,15 @@ y deshacer cualquiera de las acciones.
 
 ## Fase 6 — Servidor y sincronización
 
-- [ ] Nitro con preset Node; `npm run build && node .output/server/index.mjs` (o el comando que corresponda) sirve la app.
-- [ ] `src/server/env.ts`, `.env.example`, scripts `flux:hash-password`, `flux:backup`.
-- [ ] SQLite + Drizzle: esquema espejo de las tablas sincronizables + tablas de servidor; migraciones al arrancar.
-- [ ] Auth completa (ARCHITECTURE §6.4) + `/login` + layout autenticado que funciona offline.
-- [ ] `/api/sync` + motor de sync del cliente (ARCHITECTURE §5) + `useSyncStatus` + estado en Ajustes.
-- [ ] Cierre semanal también en el servidor (mismo dominio, ids deterministas).
-- [ ] `/api/client-errors` + `reportError` definitivo con cola offline. Logger del servidor.
-- [ ] `/api/health`, `/api/export`, `/api/import` (reemplazo completo).
-- [ ] Tests: handler de sync con SQLite en memoria; auth (login correcto/incorrecto, rate limit, expiración, CSRF);
+- [x] Nitro con preset Node; `npm run build && node .output/server/index.mjs` (o el comando que corresponda) sirve la app.
+- [x] `src/server/env.ts`, `.env.example`, scripts `flux:hash-password`, `flux:backup`.
+- [x] SQLite + Drizzle: esquema espejo de las tablas sincronizables + tablas de servidor; migraciones al arrancar.
+- [x] Auth completa (ARCHITECTURE §6.4) + `/login` + layout autenticado que funciona offline.
+- [x] `/api/sync` + motor de sync del cliente (ARCHITECTURE §5) + `useSyncStatus` + estado en Ajustes.
+- [x] Cierre semanal también en el servidor (mismo dominio, ids deterministas).
+- [x] `/api/client-errors` + `reportError` definitivo con cola offline. Logger del servidor.
+- [x] `/api/health`, `/api/export`, `/api/import` (reemplazo completo).
+- [x] Tests: handler de sync con SQLite en memoria; auth (login correcto/incorrecto, rate limit, expiración, CSRF);
       motor de sync (ARCHITECTURE §5.5).
 
 **Aceptación**: con dos perfiles de navegador logueados, un cambio hecho offline en uno aparece en el otro tras volver
@@ -430,3 +430,31 @@ dominio: 95,41 % sentencias / 87,39 % ramas / 97,81 % funciones / 99,16 % línea
 
 **Pendiente.** Verificar a mano en 390×844 con emulación táctil que un mazo de 10 elementos se vacía solo con gestos y
 que cada acción se deshace.
+
+### Fase 6 — 2026-12-15
+
+**Hecho.** Servidor propio completo: `src/server/env.ts` (zod, no arranca en producción sin `FLUX_PASSWORD_HASH`),
+`.env.example`, logger JSON lines con rotación, SQLite con WAL y migraciones al arrancar, y los scripts
+`flux:hash-password`, `flux:vapid`, `flux:backup` y `start`. Autenticación de usuario único con scrypt, sesión en
+cookie `flux_session` con renovación deslizante, límite de 5 intentos por IP con espera exponencial y cabecera
+`X-Flux: 1` obligatoria en todo lo que modifica. `POST /api/sync` implementa el protocolo LWW de ARCHITECTURE §5.2
+(validación por tabla, upsert por `updatedAt`, `rev` global, paginación con `hasMore`), más `/api/health`,
+`/api/auth/*`, `/api/export`, `/api/import` (reemplazo completo) y `/api/client-errors` con deduplicación y tope por
+hora. En el cliente: motor de sync (`src/data/sync.ts`) con empuje del outbox, aplicación sin reencolar, respeto por lo
+local pendiente y cursor `rev`; disparadores (abrir, `online`, `visibilitychange`, 2 s tras escribir, cada 60 s) con
+backoff de 2 s a 5 min; `useSyncStatus` con estado real, `/login`, banner "Inicia sesión para sincronizar" que no
+bloquea nada, y Ajustes con estado de sync, exportar, importar y borrar datos locales. `reportError` ahora encola en
+IndexedDB y envía a `/api/client-errors`.
+
+**Decisiones.** D-038 (las rutas `/api/*` las resuelve el entry, porque esta versión de Start no tiene rutas de
+servidor por archivo), D-039 (Nitro no participa: `scripts/serve.mjs` sirve la build sobre `node:http`), D-040 (tablas
+espejo con el registro en JSON y `rev` indexado), D-041 (el cierre semanal del servidor corre tras cada sync).
+
+**Estado.** `typecheck`, `lint` y `build` en verde; 396 tests en 31 archivos (35 nuevos de servidor y sync: handler con
+SQLite en memoria, auth con rate limit y renovación, rutas de la API, motor de sync contra el handler real y cierre
+semanal idempotente). Comprobado a mano con el servidor compilado en el puerto 3177: `/api/health`, login correcto e
+incorrecto, `/api/sync` con cookie subiendo un registro, `/api/export` devolviéndolo, 401 sin sesión y los assets
+servidos con `cache-control: immutable`.
+
+**Pendiente.** La aceptación con dos perfiles de navegador queda para la verificación manual. Background Sync en el
+service worker llega con la PWA (Fase 7) y el scheduler de avisos, en la Fase 8.

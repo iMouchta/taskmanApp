@@ -1,5 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
+
+import { Link } from "@tanstack/react-router";
 
 import { FocusOverlay } from "@/components/focus/FocusOverlay";
 import { WeekCloseSheet } from "@/components/rewards/WeekCloseSheet";
@@ -10,6 +11,7 @@ import {
   useNow,
   useRewardStates,
   useSettings,
+  useSyncStatus,
   useTimeSettings,
   useToday,
   useWeeklyClose,
@@ -50,6 +52,7 @@ export function AppShell({ children, title }: Props) {
         {settings && time && today ? (
           <>
             <Header settings={settings} time={time} today={today} title={title} />
+            <SyncBanner />
             <main className="flex-1 px-5 pb-28 pt-2">{children({ settings, time, today })}</main>
             <FocusOverlay today={today} />
           </>
@@ -59,6 +62,26 @@ export function AppShell({ children, title }: Props) {
         <BottomNav />
       </div>
       <WeekCloseSheet summary={close.summary} onDismiss={close.dismiss} />
+    </div>
+  );
+}
+
+/** Banner discreto: la app sigue funcionando sin sesión (ARCHITECTURE §5.4). */
+function SyncBanner() {
+  const status = useSyncStatus();
+  if (status?.state !== "unauthorized") return null;
+
+  return (
+    <div className="mx-5 mt-2 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2">
+      <p className="text-[11px] text-muted-foreground">
+        Inicia sesión para sincronizar. Mientras tanto, todo se guarda aquí.
+      </p>
+      <Link
+        to="/login"
+        className="shrink-0 text-[10px] uppercase tracking-widest text-foreground/80"
+      >
+        Entrar
+      </Link>
     </div>
   );
 }

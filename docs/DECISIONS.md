@@ -278,3 +278,37 @@ Contexto: Android puede matar la app con el temporizador corriendo (SPEC §11.8)
 Decisión: `meta.focusTimer` guarda `startedAt`, `elapsedBefore` y `pausedAt`; `src/domain/timer.ts` calcula lo que
 queda a partir del "ahora" que recibe. Reabrir la app recupera la cuenta exacta sin haber corrido ningún intervalo, y
 pausar o terminar antes registra los minutos reales.
+
+## D-038 · Las rutas `/api/*` las resuelve el entry del servidor (2026-12-15)
+
+Contexto: ARCHITECTURE §6.1 daba por hecho que TanStack Start expone *server routes* por archivo. En la versión
+instalada (`@tanstack/react-start` 1.170.1 sobre Vite 8) no existe: no hay `createServerFileRoute` ni `server.handlers`
+en `createFileRoute`, y solo quedan las *server functions* (RPC), que no sirven para una API REST con cookies.
+Decisión: `src/server/api.ts` exporta `handleApiRequest(request)` y `src/server.ts` lo consulta antes de entregar el
+shell. Devuelve `null` si la ruta no empieza por `/api/`, así que el resto de la app no cambia. Ventaja añadida: el
+handler es una función pura de `Request` a `Response`, fácil de testear sin levantar nada.
+
+## D-039 · Nitro no participa; el servidor Node es un adaptador propio (2026-12-15)
+
+Contexto: el plan pedía "Nitro con preset Node" y `node .output/server/index.mjs`. La build real de esta versión
+produce `dist/client` más `dist/server/server.js`, un entry con `fetch(request)`; `nitropack` está instalado pero el
+plugin de Start ya no lo usa.
+Decisión: `scripts/serve.mjs` (`pnpm start`) sirve los estáticos de `dist/client` y pasa el resto a ese `fetch` sobre
+`node:http`. Comprobado de punta a punta: `/api/health`, login correcto e incorrecto, `/api/sync` con cookie, export y
+los assets con `cache-control: immutable`.
+
+## D-040 · Las tablas sincronizables guardan el registro como JSON (2026-12-15)
+
+Contexto: duplicar cada campo del dominio en columnas SQLite obligaría a mantener dos definiciones (zod y Drizzle) en
+paso, y el servidor no consulta por campos: solo por `id` y por `rev`.
+Decisión: cada tabla espejo tiene `id`, `record` (JSON), `updated_at`, `deleted_at` y `rev`, con índice por `rev`. El
+esquema zod del dominio sigue siendo la única fuente de verdad y `/api/sync` valida con él. Las migraciones son SQL
+versionado en `src/server/db/migrations.ts`, aplicado al arrancar.
+
+## D-041 · El cierre semanal del servidor corre tras cada sync (2026-12-15)
+
+Contexto: el scheduler llega en la Fase 8, pero el cierre ya debe existir en el servidor y no puede duplicar lo del
+cliente.
+Decisión: `runServerWeeklyClose` se llama al final de cada `/api/sync`. Como el grant tiene id determinista y el upsert
+respeta `updatedAt`, da igual quién cierre primero: hay un solo registro. En la Fase 8 el mismo módulo se cuelga del
+tick del minuto.

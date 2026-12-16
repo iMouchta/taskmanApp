@@ -19,4 +19,11 @@ export default defineConfig({
     host: true,
     port: 5173,
   },
+  // better-sqlite3 es un módulo nativo: Vite no debe intentar empaquetarlo.
+  ssr: {
+    external: ["better-sqlite3"],
+  },
+  optimizeDeps: {
+    exclude: ["better-sqlite3"],
+  },
 });
