@@ -368,3 +368,17 @@ barras y 90 días para las tasas por hábito.
 Contexto: en el puntaje semanal habría sido fácil pintar de `destructive` las semanas bajo el umbral.
 Decisión: el rojo queda reservado para caídas y vencidas (CLAUDE.md). Una semana por debajo del umbral se pinta en
 gris y las que llegan, en verde. El tono de la app no culpa: informa.
+
+## D-049 · El teclado de la alta rápida compone centavos (2026-12-15)
+
+Contexto: la hoja necesita un teclado numérico grande y guardar en tres toques. Un campo de texto con coma obliga a
+colocar el cursor y a parsear lo que se escriba.
+Decisión: cada dígito empuja por la derecha sobre un entero de centavos (1, 2, 5, 0 → 1250) y la pantalla lo muestra
+ya formateado como "12,50". El separador no es una tecla activa, no hay cursor que colocar y el monto nunca pasa por
+un `float`. `parseAmount` se queda para la caja del saldo inicial y para la importación.
+
+## D-050 · Las cuentas se editan desde su propia fila (2026-12-15)
+
+Contexto: SPEC §10 pide tarjetas de cuentas con saldo, pero no dice dónde se editan.
+Decisión: tocar la fila de una cuenta abre su hoja de edición, y el botón "Nueva cuenta" vive bajo la lista. Sin
+menú contextual ni pantalla aparte: son dos o tres cuentas, no un plan contable.

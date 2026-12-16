@@ -180,9 +180,9 @@ exactamente qué notificaciones se envían y cuáles no.
 
 ## Fase 10 — Finanzas
 
-- [ ] Cuentas, categorías, movimientos (SPEC §10) con alta rápida en ≤ 3 toques.
-- [ ] Resumen mensual, egresos por categoría, lista por día, selector de mes.
-- [ ] Atajo `/finanzas?nuevo=1`. Incluir finanzas en el resumen mensual.
+- [x] Cuentas, categorías, movimientos (SPEC §10) con alta rápida en ≤ 3 toques.
+- [x] Resumen mensual, egresos por categoría, lista por día, selector de mes.
+- [x] Atajo `/finanzas?nuevo=1`. Incluir finanzas en el resumen mensual.
 
 **Aceptación**: transferencias no alteran el total; los saldos coinciden con `money.ts` en tests.
 
@@ -528,3 +528,21 @@ cubre `src/data/__tests__/summaries.test.tsx`: sobre el fixture de desarrollo (1
 hooks de las pantallas con `dailySummary`, `weeklyClose`, `monthlySummary`, `weeklyPreview`, `dayScores`, `weekScore`
 y `fulfillmentRate` calculados aparte, y comprueba que las unidades de los hábitos malos cuadran con sus registros.
 Las cuatro rutas responden 200 en el servidor compilado.
+
+### Fase 10 — 2026-12-15
+
+**Hecho.** `/finanzas` completa: tarjetas de cuentas con saldo y total, selector de mes (que no pasa del actual),
+resumen de ingresos, egresos y neto, egresos por categoría en barras horizontales y movimientos agrupados por día
+con su neto, cada uno editable al tocarlo y con deshacer al borrar. La alta rápida (`QuickEntrySheet`) tiene teclado
+numérico de 14 teclas, los tres tipos de movimiento, chips de cuenta y categoría y fecha de hoy por defecto: egreso
+típico en tres toques (importe, categoría, Guardar). Altas y ediciones de cuenta en `AccountFormSheet`. El atajo
+`/finanzas?nuevo=1` del manifest abre la hoja al arrancar. Las finanzas ya entraban en el resumen mensual desde la
+Fase 1 (`monthlySummary().finance`) y ahora se ven también en `/resumen/mes/$mes`.
+
+**Decisiones.** D-049 (el teclado compone centavos enteros), D-050 (las cuentas se editan desde su fila).
+
+**Estado.** `typecheck`, `lint`, 436 tests en 36 archivos y `pnpm build` en verde. El criterio de aceptación lo cubre
+`src/data/__tests__/finance.test.tsx`: una transferencia mueve dinero entre cuentas sin cambiar el total, los saldos
+de los hooks de la pantalla son exactamente los de `accountBalance`/`totalBalance`, el resumen del mes coincide con
+`monthTotals` e ignora las transferencias, los egresos por categoría suman el egreso total y lo tecleado llega a la
+base como entero. Las dos rutas responden 200 en el servidor compilado.
