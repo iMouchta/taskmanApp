@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
+import { WeekCloseSheet } from "@/components/rewards/WeekCloseSheet";
 import { Sheet } from "@/components/ui";
 import {
   useDayScore,
@@ -10,6 +11,7 @@ import {
   useSettings,
   useTimeSettings,
   useToday,
+  useWeeklyClose,
 } from "@/data/hooks";
 import { formatLongDate, isBeforeDayStart, type LogicalDate, type TimeSettings } from "@/domain/time";
 import type { Settings } from "@/domain/schemas";
@@ -38,6 +40,8 @@ export function AppShell({ children, title }: Props) {
   const settings = useSettings();
   const time = useTimeSettings();
   const today = useToday(time);
+  // Cierra las semanas pendientes y avisa una sola vez (SPEC §6.2).
+  const close = useWeeklyClose(today, time);
 
   return (
     <div className="mesh-bg min-h-dvh text-foreground">
@@ -52,6 +56,7 @@ export function AppShell({ children, title }: Props) {
         )}
         <BottomNav />
       </div>
+      <WeekCloseSheet summary={close.summary} onDismiss={close.dismiss} />
     </div>
   );
 }

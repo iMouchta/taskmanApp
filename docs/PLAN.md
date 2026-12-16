@@ -96,12 +96,12 @@ tests de `scoring`.
 
 ## Fase 4 — Recompensas
 
-- [ ] CRUD de recompensas (tiers, tope, hábito vinculado, saldo inicial).
-- [ ] Cierre semanal en el cliente al abrir la app (y al cruzar el lunes lógico con la app abierta), idempotente.
-- [ ] Integración con caídas: cubrir con reserva, `redeem` vinculado, borrado en cascada lógico.
-- [ ] Uso manual para recompensas sin hábito.
-- [ ] Pantalla `/recompensas` y tarjeta "Esta semana" con progreso hacia cada tier y proyección.
-- [ ] Hoja de "cierre de semana" la primera vez que se abre la app en la semana nueva.
+- [x] CRUD de recompensas (tiers, tope, hábito vinculado, saldo inicial).
+- [x] Cierre semanal en el cliente al abrir la app (y al cruzar el lunes lógico con la app abierta), idempotente.
+- [x] Integración con caídas: cubrir con reserva, `redeem` vinculado, borrado en cascada lógico.
+- [x] Uso manual para recompensas sin hábito.
+- [x] Pantalla `/recompensas` y tarjeta "Esta semana" con progreso hacia cada tier y proyección.
+- [x] Hoja de "cierre de semana" la primera vez que se abre la app en la semana nueva.
 
 **Aceptación**: SPEC §6.4 reproducible a mano; reabrir la app varias veces el lunes no duplica grants.
 
@@ -387,3 +387,22 @@ toque y mantener, cupo de descanso, lista reordenable).
 **Pendiente.** Las tareas de Hoy son una lista simple y Revisión rápida es un placeholder hasta la Fase 5; la reserva
 muestra el saldo real pero su CRUD y el cierre semanal llegan en la Fase 4. Falta la verificación a mano en el teléfono
 de los casos SPEC §13 (1, 5, 6, 7, 11).
+
+### Fase 4 — 2026-12-15
+
+**Hecho.** Cierre semanal en el cliente (`src/data/weeklyClose.ts` + `useWeeklyClose`): se ejecuta al abrir la app y al
+cambiar el día lógico, cierra en orden todas las semanas que pasaron con la app cerrada y es idempotente gracias al id
+determinista del grant. La hoja de cierre (`WeekCloseSheet`) sale una sola vez por semana nueva, con el porcentaje, lo
+ganado, la reserva resultante y lo que se perdió por tope. Pantalla `/recompensas` con saldo grande (negativo en rojo y
+"debes N"), escalones y tope, proyección "con el ritmo de hoy" y cuánto falta para el siguiente escalón, uso manual
+("Usar 1") con deshacer, historial del ledger, y CRUD completo (`RewardFormSheet`: nombre, unidad, escalones, tope,
+hábito vinculado y saldo inicial). La tarjeta "Esta semana" de `/habitos` ya muestra el progreso hacia cada escalón.
+Editar el pasado recalcula el grant de esa semana desde los cuatro puntos de escritura de registros.
+
+**Decisiones.** D-033 (el cierre vive en la capa de datos y guarda `lastClosedWeek` / `pendingCloseSummary` en `meta`),
+D-034 (`recloseWeekOf` tras editar el pasado).
+
+**Estado.** `typecheck`, `lint` y `build` en verde; 327 tests en 23 archivos. Los tres ejemplos del SPEC §6.4 son tests
+(`src/data/__tests__/weeklyClose.test.ts`), incluido "reabrir la app el lunes cinco veces no duplica el grant".
+
+**Pendiente.** La notificación de cierre (SPEC §9) llega en la Fase 8; el cierre en el servidor, en la Fase 7.

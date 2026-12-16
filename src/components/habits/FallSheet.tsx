@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, Sheet, Stepper } from "@/components/ui";
 import { useReserveForHabit } from "@/data/hooks";
 import { logsRepo } from "@/data/repos";
+import { recloseWeekOf } from "@/data/weeklyClose";
 import { coverableUnits } from "@/domain/rewards";
 import type { Habit } from "@/domain/schemas";
 import type { LogicalDate } from "@/domain/time";
@@ -42,6 +43,7 @@ export function FallSheet({ habit, today, open, onOpenChange }: Props) {
         },
         today,
       );
+      await recloseWeekOf({ date: day, today });
       onOpenChange(false);
       setUnits(1);
     } catch (cause) {

@@ -237,3 +237,21 @@ Contexto: `useBootstrap()` estaba en `routes/index.tsx` (prototipo), así que la
 pantalla abierta era Hoy, y `<Toaster />` no estaba montado en ninguna parte.
 Decisión: ambos van en el componente raíz. La siembra no bloquea el render y los avisos con deshacer funcionan en todas
 las pantallas.
+
+## D-033 · El cierre semanal vive en `src/data/weeklyClose.ts` (2026-12-15)
+
+Contexto: el cierre necesita leer hábitos, registros y descansos, calcular el puntaje de la semana con el dominio y
+escribir los grants; no cabe en el dominio puro (lee la base) ni en un repo (coordina varios).
+Decisión: un módulo de datos. `runWeeklyClose` cierra **todas** las semanas pendientes en orden (no solo la anterior),
+guarda `lastClosedWeek` en `meta` y deja el resumen en `pendingCloseSummary` para que la hoja lo muestre una sola vez.
+Lo dispara `useWeeklyClose` desde `AppShell`: al abrir la app y cada vez que cambia el día lógico, así que también
+cierra al cruzar el lunes con la app abierta.
+
+## D-034 · Editar el pasado recalcula el grant desde la UI (2026-12-15)
+
+Contexto: el SPEC §6.2 pide que editar una semana ya cerrada recalcule su grant, pero `logsRepo` no conoce la zona
+horaria ni las recompensas y no debería depender del cierre.
+Decisión: `recloseWeekOf({ date, today })` se llama después de escribir o borrar un registro (toque, hoja de valor,
+caída, borrar del historial). No hace nada si la fecha es de la semana en curso o de una semana aún no cerrada, y lee
+los ajustes de la base si no se los pasan. El grant se sobrescribe con su id determinista, así que el saldo puede
+quedar negativo y se muestra como "debes N", sin ocultarlo.

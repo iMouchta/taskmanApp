@@ -18,6 +18,7 @@ import {
   useWeekdayPerformance,
 } from "@/data/hooks";
 import { habitsRepo, logsRepo } from "@/data/repos";
+import { recloseWeekOf } from "@/data/weeklyClose";
 import { habitArchivedDate, habitStartDate, orderedVersions, versionAt } from "@/domain/habits";
 import type { Habit, HabitLog } from "@/domain/schemas";
 import { addDays, formatLongDate, type LogicalDate } from "@/domain/time";
@@ -172,7 +173,7 @@ function HabitDetail({ id, time, today }: ShellContext & { id: string }) {
         ) : (
           <ul className="space-y-2">
             {logs.slice(0, 30).map((log) => (
-              <LogRow key={log.id} log={log} habit={habit} />
+              <LogRow key={log.id} log={log} habit={habit} today={today} />
             ))}
           </ul>
         )}
@@ -266,7 +267,7 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
   );
 }
 
-function LogRow({ log, habit }: { log: HabitLog; habit: Habit }) {
+function LogRow({ log, habit, today }: { log: HabitLog; habit: Habit; today: LogicalDate }) {
   const version = versionAt(habit, log.date);
   const unit =
     version?.measure.kind === "duration"
@@ -278,11 +279,13 @@ function LogRow({ log, habit }: { log: HabitLog; habit: Habit }) {
   const remove = async () => {
     const removed = await logsRepo.remove(log.id);
     if (!removed) return;
+    await recloseWeekOf({ date: log.date, today });
     undoToast("Registro eliminado", async () => {
       await logsRepo.add(
         { habitId: log.habitId, date: log.date, value: log.value, id: log.id },
         log.date,
       );
+      await recloseWeekOf({ date: log.date, today });
     });
   };
 

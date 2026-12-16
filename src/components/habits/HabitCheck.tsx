@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { logsRepo } from "@/data/repos";
+import { recloseWeekOf } from "@/data/weeklyClose";
 import type { Habit } from "@/domain/schemas";
 import type { LogicalDate } from "@/domain/time";
 import { cn } from "@/lib/utils";
@@ -46,6 +47,8 @@ export function HabitCheck({ habit, date, today, done, onLongPress, className }:
     setBusy(true);
     try {
       await logsRepo.toggle(habit, date, today);
+      // Tocar un día de una semana ya cerrada recalcula su grant (SPEC §6.2).
+      await recloseWeekOf({ date, today });
     } finally {
       setBusy(false);
     }

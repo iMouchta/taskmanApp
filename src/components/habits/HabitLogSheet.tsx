@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button, Sheet, Stepper } from "@/components/ui";
 import { logsRepo } from "@/data/repos";
+import { recloseWeekOf } from "@/data/weeklyClose";
 import { versionAt } from "@/domain/habits";
 import type { Habit } from "@/domain/schemas";
 import { addDays, formatLongDate, type LogicalDate } from "@/domain/time";
@@ -34,6 +35,7 @@ export function HabitLogSheet({ habit, date, today, open, onOpenChange }: Props)
   const save = async () => {
     try {
       await logsRepo.add({ habitId: habit.id, date: day, value }, today);
+      await recloseWeekOf({ date: day, today });
       onOpenChange(false);
     } catch (cause) {
       setError(
