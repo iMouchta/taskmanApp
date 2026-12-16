@@ -9,6 +9,7 @@ import type {
   IsoWeekday,
   Measure,
   Polarity,
+  Reminder,
   Routine,
   Schedule,
   Tone,
@@ -75,6 +76,7 @@ export function HabitFormSheet({ open, onOpenChange, today, routines, habit, onS
     current?.schedule.type === "perWeek" ? current.schedule.times : 3,
   );
   const [difficulty, setDifficulty] = useState<Difficulty>(current?.difficulty ?? 1);
+  const [reminders, setReminders] = useState<Reminder[]>(habit?.reminders ?? []);
   const [applyToPast, setApplyToPast] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,13 +101,19 @@ export function HabitFormSheet({ open, onOpenChange, today, routines, habit, onS
         effectiveFrom: today,
         routineId,
         tone,
+        reminders: polarity === "quit" ? [] : reminders,
       });
       onOpenChange(false);
       onSaved?.(created);
       return;
     }
 
-    await habitsRepo.update(habit.id, { name: trimmed, emoji, routineId });
+    await habitsRepo.update(habit.id, {
+      name: trimmed,
+      emoji,
+      routineId,
+      reminders: polarity === "quit" ? [] : reminders,
+    });
     const changes = { schedule, measure, difficulty };
     const updated = applyToPast
       ? await habitsRepo.changeRulesForAllTime(habit.id, changes)
@@ -335,6 +343,14 @@ export function HabitFormSheet({ open, onOpenChange, today, routines, habit, onS
           </div>
         </div>
 
+        {polarity === "build" && (
+          <RemindersField
+            reminders={reminders}
+            perWeek={scheduleKind === "perWeek"}
+            onChange={setReminders}
+          />
+        )}
+
         {habit && (
           <label className="flex items-start gap-3 rounded-lg border border-white/10 p-3">
             <input
@@ -355,6 +371,119 @@ export function HabitFormSheet({ open, onOpenChange, today, routines, habit, onS
         {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
     </Sheet>
+  );
+}
+
+/** Recordatorios del hábito (SPEC §9.1). */
+function RemindersField({
+  reminders,
+  perWeek,
+  onChange,
+}: {
+  reminders: Reminder[];
+  /** `onlyIfBehind` solo tiene sentido con metas por semana. */
+  perWeek: boolean;
+  onChange: (reminders: Reminder[]) => void;
+}) {
+  const add = () => {
+    onChange([
+      ...reminders,
+      {
+        id: `rem-${Date.now().toString(36)}`,
+        time: "08:00",
+        days: [1, 2, 3, 4, 5, 6, 7],
+        onlyIfBehind: false,
+      },
+    ]);
+  };
+
+  const patch = (id: string, changes: Partial<Reminder>) => {
+    onChange(reminders.map((item) => (item.id === id ? { ...item, ...changes } : item)));
+  };
+
+  return (
+    <div>
+      <p className="mb-2 text-[10px] uppercase tracking-widest text-muted-foreground">
+        Recordatorios
+      </p>
+
+      {reminders.length === 0 && (
+        <p className="mb-2 text-[11px] text-muted-foreground">
+          Sin recordatorios. Puedes añadir uno y elegir a qué hora y qué días.
+        </p>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {reminders.map((reminder) => (
+          <div key={reminder.id} className="rounded-lg border border-white/10 p-3">
+            <div className="flex items-center gap-2">
+              <input
+                type="time"
+                aria-label="Hora del recordatorio"
+                value={reminder.time}
+                onChange={(event) => patch(reminder.id, { time: event.target.value })}
+                className="min-h-11 rounded-md border border-white/10 bg-transparent px-2 text-xs"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ml-auto"
+                onClick={() => onChange(reminders.filter((item) => item.id !== reminder.id))}
+              >
+                Quitar
+              </Button>
+            </div>
+
+            <div className="mt-3 flex gap-1.5">
+              {WEEKDAYS.map((day) => {
+                const on = reminder.days.includes(day.value);
+                return (
+                  <button
+                    key={day.value}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`Día ${day.label}`}
+                    onClick={() => {
+                      const days = on
+                        ? reminder.days.filter((value) => value !== day.value)
+                        : [...reminder.days, day.value].sort((a, b) => a - b);
+                      // Un recordatorio sin días no se enviaría nunca.
+                      if (days.length > 0) patch(reminder.id, { days });
+                    }}
+                    className={`min-h-11 flex-1 rounded-md border text-[11px] transition ${
+                      on ? "border-accent/60 bg-accent/10 text-accent" : "border-white/10 text-foreground/70"
+                    }`}
+                  >
+                    {day.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {perWeek && (
+              <label className="mt-3 flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={reminder.onlyIfBehind}
+                  onChange={(event) => patch(reminder.id, { onlyIfBehind: event.target.checked })}
+                  className="mt-0.5 size-5 accent-[var(--color-accent)]"
+                />
+                <span className="text-xs text-foreground/85">
+                  Solo si vas con retraso
+                  <span className="mt-1 block text-[11px] text-muted-foreground">
+                    Avisa únicamente cuando la meta de la semana está en riesgo.
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <Button variant="outline" size="sm" className="mt-3" onClick={add}>
+        Añadir recordatorio
+      </Button>
+    </div>
   );
 }
 

@@ -156,12 +156,12 @@ registrar; al volver la red, sincroniza sola.
 
 ## Fase 8 — Notificaciones
 
-- [ ] `scripts/gen-vapid.ts`; `/api/push/*`; suscripción desde Ajustes/onboarding (permiso pedido desde un botón).
-- [ ] Scheduler (ARCHITECTURE §6.5) con idempotencia, ventana de 10 min y horas de silencio.
-- [ ] Recordatorios por hábito (con `onlyIfBehind`) y por tarea.
-- [ ] Resúmenes diario, matinal, previa semanal, cierre semanal y mensual (textos en `src/domain/summaries.ts`, testeados).
-- [ ] Acciones "Hecho" / "En 1 h" / "Hecha" / "Mañana" desde el SW.
-- [ ] Botón "Enviar notificación de prueba" en Ajustes.
+- [x] `scripts/gen-vapid.ts`; `/api/push/*`; suscripción desde Ajustes/onboarding (permiso pedido desde un botón).
+- [x] Scheduler (ARCHITECTURE §6.5) con idempotencia, ventana de 10 min y horas de silencio.
+- [x] Recordatorios por hábito (con `onlyIfBehind`) y por tarea.
+- [x] Resúmenes diario, matinal, previa semanal, cierre semanal y mensual (textos en `src/domain/summaries.ts`, testeados).
+- [x] Acciones "Hecho" / "En 1 h" / "Hecha" / "Mañana" desde el SW.
+- [x] Botón "Enviar notificación de prueba" en Ajustes.
 
 **Aceptación**: con el reloj del servidor simulado (inyectar `now`), un test recorre una semana completa y verifica
 exactamente qué notificaciones se envían y cuáles no.
@@ -483,3 +483,28 @@ sirven con el tipo correcto, y el shell lleva `theme-color` y el enlace al manif
 
 **Pendiente.** Lighthouse y la prueba real de instalación y modo avión quedan para la verificación manual en el
 teléfono.
+
+### Fase 8 — 2026-12-15
+
+**Hecho.** Web Push completo de punta a punta. Servidor: `src/server/push.ts` (suscripciones, envío con VAPID y
+limpieza automática de las que devuelven 404/410), `src/server/scheduler.ts` (tick alineado al minuto que decide con
+el dominio puro, respeta las horas de silencio y la ventana de 10 min, y no repite nada gracias a la clave en
+`notification_log`), `src/server/notificationActions.ts` (las acciones de la notificación escriben en el servidor) y
+las rutas `/api/push/key`, `/api/push/subscribe`, `/api/push/unsubscribe`, `/api/push/test` y
+`/api/notifications/action`. El service worker muestra el aviso, abre la pantalla que toca reutilizando la ventana
+existente y manda las acciones. Cliente: `src/pwa/notifications.ts` y la tarjeta "Notificaciones" de Ajustes, con el
+permiso pedido **solo al tocar el botón**, interruptores y horas de los cinco resúmenes, horas de silencio y botón de
+prueba. Recordatorios por hábito en el formulario (hora, días y "solo si vas con retraso" cuando la meta es por
+semana) y recordatorio por tarea en su detalle.
+
+**Decisiones.** D-044 (las acciones las escribe el servidor), D-045 (el scheduler vive en el proceso del servidor),
+D-046 (`web-push` 4 es ESM sin default).
+
+**Estado.** `typecheck`, `lint`, 420 tests en 34 archivos y `pnpm build` en verde. El criterio de aceptación está
+cubierto por `src/server/__tests__/scheduler.test.ts`: recorre del lunes 2026-12-07 al domingo 13 minuto a minuto
+(~10 000 ticks) y comprueba la lista exacta de avisos — se salta el martes porque el hábito ya estaba cumplido y el
+miércoles por ser día de descanso, siete resúmenes diarios, la previa solo el domingo, el cierre solo el lunes, nada
+repetido —, más el mensual del día 1, las horas de silencio, la recuperación tras un apagón (18:08 sí, 18:20 no),
+`onlyIfBehind`, el aviso de tarea con "Hecha", y el "En 1 h" que se reprograma una sola vez. Verificado también
+contra el servidor compilado con claves VAPID reales: `/api/health` responde `push: true`, la suscripción se guarda y
+el envío de prueba a un endpoint falso de FCM recibió un 410 auténtico y borró la suscripción sola.

@@ -5,8 +5,9 @@ import { startFocus } from "@/data/focusTimer";
 import { tasksRepo } from "@/data/repos";
 import type { Category, Task } from "@/domain/schemas";
 import { sortSubtasks, subtaskProgress, suggestsCompletion } from "@/domain/tasks";
+import { useTimeSettings } from "@/data/hooks";
 import type { LogicalDate } from "@/domain/time";
-import { formatLongDate } from "@/domain/time";
+import { formatLongDate, instantAt, timeOfDay } from "@/domain/time";
 
 type Props = {
   task: Task;
@@ -24,6 +25,21 @@ const PRIORITIES: Array<{ value: Task["priority"]; label: string }> = [
 
 /** Detalle de la tarea: plazo, hora, estimación, subtareas y acciones. */
 export function TaskDetailSheet({ task, today, categories, open, onOpenChange }: Props) {
+  // Mientras no haya ajustes locales, la zona del dispositivo sirve igual.
+  const timeSettings = useTimeSettings() ?? {
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    dayStartHour: 4,
+  };
+  // El aviso cuelga del día de la tarea; sin día, de hoy.
+  const reminderDate = task.scheduledDate ?? task.dueDate ?? today;
+  const reminderTime = task.remindAt === null ? "" : timeOfDay(task.remindAt, timeSettings.timezone);
+
+  const setReminder = (value: string) => {
+    void tasksRepo.update(task.id, {
+      remindAt: value ? instantAt(reminderDate, value, timeSettings) : null,
+    });
+  };
+
   const [subtaskTitle, setSubtaskTitle] = useState("");
   const progress = subtaskProgress(task);
 
@@ -172,6 +188,23 @@ export function TaskDetailSheet({ task, today, categories, open, onOpenChange }:
               }}
               className="min-h-11 w-full rounded-lg border border-white/10 bg-transparent px-2 text-xs tabular-nums text-foreground"
             />
+          </label>
+          <label className="col-span-2 block">
+            <span className="mb-2 block text-[10px] uppercase tracking-widest text-muted-foreground">
+              Recordatorio
+            </span>
+            <input
+              type="time"
+              aria-label="Hora del recordatorio"
+              value={reminderTime}
+              onChange={(event) => setReminder(event.target.value)}
+              className="min-h-11 w-full rounded-lg border border-white/10 bg-transparent px-2 text-xs text-foreground"
+            />
+            <span className="mt-2 block text-[11px] text-muted-foreground">
+              {task.remindAt === null
+                ? "Sin aviso."
+                : `Te aviso el ${formatLongDate(reminderDate)} con "Hecha" y "Mañana".`}
+            </span>
           </label>
         </div>
 

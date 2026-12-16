@@ -143,6 +143,104 @@ async function pushOutbox(): Promise<void> {
   for (const client of clients) client.postMessage({ type: "FLUX_SYNC" });
 }
 
+/* -------------------------------------------------------------------------- */
+/* Notificaciones (SPEC §9)                                                    */
+/* -------------------------------------------------------------------------- */
+
+type PushPayload = {
+  title: string;
+  body: string;
+  tag: string;
+  url: string;
+  actions?: Array<{ action: string; title: string }>;
+  data?: Record<string, unknown>;
+};
+
+self.addEventListener("push", (event) => {
+  const payload = readPayload(event);
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      tag: payload.tag,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      lang: "es",
+      data: { ...payload.data, url: payload.url, payload },
+      actions: payload.actions ?? [],
+      // Vibración corta: avisa sin sobresaltar.
+      vibrate: [12, 60, 12],
+    } as NotificationOptions),
+  );
+});
+
+function readPayload(event: PushEvent): PushPayload {
+  try {
+    const data = event.data?.json() as Partial<PushPayload> | null;
+    if (data?.title) return data as PushPayload;
+  } catch {
+    // Carga ilegible: se muestra un aviso genérico igualmente.
+  }
+  return { title: "Flux", body: "Tienes algo pendiente.", tag: "flux", url: "/" };
+}
+
+self.addEventListener("notificationclick", (event) => {
+  const notification = event.notification;
+  notification.close();
+
+  const data = (notification.data ?? {}) as {
+    url?: string;
+    habitId?: string;
+    taskId?: string;
+    payload?: PushPayload;
+  };
+
+  // Las acciones escriben en el servidor: la app puede estar cerrada y luego
+  // lo recibe todo por sync (D-044).
+  if (event.action) {
+    event.waitUntil(runAction(event.action, data));
+    return;
+  }
+
+  event.waitUntil(openApp(data.url ?? "/"));
+});
+
+async function runAction(
+  action: string,
+  data: { habitId?: string; taskId?: string; payload?: PushPayload; url?: string },
+): Promise<void> {
+  try {
+    await fetch("/api/notifications/action", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-flux": "1" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        action,
+        habitId: data.habitId,
+        taskId: data.taskId,
+        payload: data.payload,
+      }),
+    });
+  } catch {
+    // Sin red el toque se pierde; la app sigue mostrando el pendiente.
+  }
+
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of clients) client.postMessage({ type: "FLUX_SYNC" });
+}
+
+/** Reutiliza una ventana abierta antes de abrir otra. */
+async function openApp(url: string): Promise<void> {
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of clients) {
+    if ("focus" in client) {
+      await client.focus();
+      if ("navigate" in client) await client.navigate(url).catch(() => null);
+      return;
+    }
+  }
+  await self.clients.openWindow(url);
+}
+
 const OFFLINE_HTML = `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

@@ -330,3 +330,27 @@ Decisión: en el evento `sync`, el worker manda `{ type: "FLUX_SYNC" }` a las ve
 motor, que ya sabe de transacciones, cursor y conflictos. Dos escritores sobre la misma base IndexedDB no aportan nada
 aquí (es un solo usuario) y sí abren la puerta a carreras. Si no hay ninguna ventana, la sync ocurre al abrir la app,
 que es cuando el cambio importa.
+
+## D-044 · Las acciones de la notificación las escribe el servidor (2026-12-15)
+
+Contexto: SPEC §9.1 dice que "Hecho" registra desde el service worker con `source: "notification"`. Pero el toque
+llega con la app cerrada, y abrir Dexie desde el worker para escribir en la misma base que la app es justo lo que
+D-043 descarta.
+Decisión: el SW hace `POST /api/notifications/action` y el servidor crea el `habit_log` (con `source: "notification"`
+y id determinista `notif:{habitId}:{fecha}`), cierra o aplaza la tarea, o programa el snooze. El cliente lo recibe en
+su próxima sync y el resultado es idéntico. Sin red el toque se pierde y el pendiente sigue a la vista, que es el
+comportamiento honesto.
+
+## D-045 · El scheduler vive dentro del proceso del servidor (2026-12-15)
+
+Contexto: el tick podía ser un proceso aparte o un cron del sistema.
+Decisión: `startSchedulerOnce()` se llama al cargar `src/server.ts`, con el tick alineado al minuto. Un proceso, un
+`systemd` en la Pi y nada que sincronizar entre ellos. `FLUX_SCHEDULER=0` lo apaga (desarrollo, restauraciones). La
+idempotencia por clave en `notification_log` hace inofensivo cualquier reinicio.
+
+## D-046 · `web-push` 4 es ESM con exportaciones nombradas (2026-12-15)
+
+Contexto: la costumbre es `import webpush from "web-push"`.
+Decisión: comprobado en `node_modules/web-push/src/index.js`, la versión 4 es `"type": "module"` y **no** tiene
+`default`. Se importan `sendNotification`, `setVapidDetails` y `generateVAPIDKeys` por nombre. `tsc` no lo detectaba
+(los tipos declaran un default): lo descubrió el servidor compilado al arrancar.

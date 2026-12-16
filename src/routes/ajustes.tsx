@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { AppCard } from "@/components/layout/AppCard";
 import { AppShell, type ShellContext } from "@/components/layout/AppShell";
+import { NotificationsCard } from "@/components/settings/NotificationsCard";
 import { Button, Sheet, Stepper, undoToast } from "@/components/ui";
 import { resetLocalData } from "@/data/bootstrap";
 import { useSession, useSyncStatus, useTimeSettings, useToday } from "@/data/hooks";
@@ -34,6 +35,7 @@ function SettingsScreen({ settings }: ShellContext) {
     <div className="flex flex-col gap-6">
       <SyncCard />
       <AppCard />
+      <NotificationsCard settings={settings} />
       <DayCard settings={settings} />
       <DataCard />
       <About />

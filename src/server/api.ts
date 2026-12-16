@@ -25,6 +25,8 @@ import {
 } from "./auth";
 import { env } from "./env";
 import { log } from "./logger";
+import { actionSchema, applyNotificationAction } from "./notificationActions";
+import { removeSubscription, saveSubscription, sendPush } from "./push";
 import { currentRev, exportAll, handleSync, importAll, syncRequestSchema } from "./sync";
 import { runServerWeeklyClose } from "./weeklyClose";
 
@@ -122,7 +124,85 @@ async function route(params: RouteParams): Promise<Response> {
     return clientErrorsRoute(request, database, now, headers);
   }
 
+  if (path === "/push/key" && request.method === "GET") {
+    const configuration = env();
+    return json({ publicKey: configuration.FLUX_VAPID_PUBLIC || null }, { headers });
+  }
+
+  if (path === "/push/subscribe" && request.method === "POST") {
+    return subscribeRoute(request, database, now, headers);
+  }
+
+  if (path === "/push/unsubscribe" && request.method === "POST") {
+    return unsubscribeRoute(request, database, headers);
+  }
+
+  if (path === "/push/test" && request.method === "POST") {
+    const result = await sendPush(
+      database,
+      {
+        title: "Flux",
+        body: "Las notificaciones funcionan.",
+        tag: "test",
+        url: "/ajustes",
+        data: { kind: "test" },
+      },
+      { now },
+    );
+    return json({ ok: result.sent > 0, ...result }, { headers });
+  }
+
+  if (path === "/notifications/action" && request.method === "POST") {
+    return actionRoute(request, database, now, headers);
+  }
+
   return json({ error: "not-found" }, { status: 404 });
+}
+
+const subscriptionSchema = z.object({
+  endpoint: z.string().url(),
+  keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
+});
+
+async function subscribeRoute(
+  request: Request,
+  database: FluxServerDb,
+  now: number,
+  headers: Record<string, string> | undefined,
+): Promise<Response> {
+  const parsed = subscriptionSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return json({ error: "invalid-subscription" }, { status: 400, headers });
+
+  saveSubscription(database, parsed.data, now);
+  log.info("Suscripción push guardada");
+  return json({ ok: true }, { headers });
+}
+
+async function unsubscribeRoute(
+  request: Request,
+  database: FluxServerDb,
+  headers: Record<string, string> | undefined,
+): Promise<Response> {
+  const parsed = z
+    .object({ endpoint: z.string().url() })
+    .safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return json({ error: "invalid-subscription" }, { status: 400, headers });
+
+  removeSubscription(database, parsed.data.endpoint);
+  return json({ ok: true }, { headers });
+}
+
+async function actionRoute(
+  request: Request,
+  database: FluxServerDb,
+  now: number,
+  headers: Record<string, string> | undefined,
+): Promise<Response> {
+  const parsed = actionSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return json({ error: "invalid-action" }, { status: 400, headers });
+
+  const result = applyNotificationAction(database, parsed.data, now);
+  return json(result, { status: result.ok ? 200 : 400, headers });
 }
 
 function health(database: FluxServerDb, now: number): Response {

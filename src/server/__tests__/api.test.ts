@@ -4,6 +4,7 @@ import type { Category } from "@/domain/schemas";
 
 import { createSession, resetRateLimit, SESSION_COOKIE, sessionCookie } from "../auth";
 import { handleApiRequest } from "../api";
+import { listSubscriptions } from "../push";
 import type { FluxServerDb } from "../db";
 import { closeServerDatabase, freshServerDatabase, testEnv } from "./helpers";
 
@@ -185,5 +186,70 @@ describe("rutas de la API (ARCHITECTURE §6)", () => {
   it("una ruta desconocida de la API responde 404", async () => {
     const { status } = await call(request("/api/lo-que-sea"));
     expect(status).toBe(404);
+  });
+});
+
+describe("notificaciones", () => {
+  const subscription = {
+    endpoint: "https://push.test/xyz",
+    keys: { p256dh: "clave", auth: "secreto" },
+  };
+
+  it("/api/push/key devuelve null cuando no hay claves VAPID", async () => {
+    const { status, body } = await call(request("/api/push/key"));
+    expect(status).toBe(200);
+    expect(body?.publicKey).toBeNull();
+  });
+
+  it("guarda y borra una suscripción", async () => {
+    const saved = await call(
+      request("/api/push/subscribe", { method: "POST", body: JSON.stringify(subscription) }),
+    );
+    expect(saved.body).toEqual({ ok: true });
+    expect(listSubscriptions(database)).toHaveLength(1);
+
+    const removed = await call(
+      request("/api/push/unsubscribe", {
+        method: "POST",
+        body: JSON.stringify({ endpoint: subscription.endpoint }),
+      }),
+    );
+    expect(removed.body).toEqual({ ok: true });
+    expect(listSubscriptions(database)).toEqual([]);
+  });
+
+  it("rechaza una suscripción mal formada", async () => {
+    const { status, body } = await call(
+      request("/api/push/subscribe", { method: "POST", body: JSON.stringify({ endpoint: "x" }) }),
+    );
+    expect(status).toBe(400);
+    expect(body?.error).toBe("invalid-subscription");
+  });
+
+  it("la prueba responde que no se envió nada si no hay claves", async () => {
+    const { body } = await call(request("/api/push/test", { method: "POST" }));
+    expect(body?.ok).toBe(false);
+  });
+
+  it("una acción con un hábito inexistente responde 400 y no escribe", async () => {
+    const { status, body } = await call(
+      request("/api/notifications/action", {
+        method: "POST",
+        body: JSON.stringify({ action: "done", habitId: "no-existe" }),
+      }),
+    );
+    expect(status).toBe(400);
+    expect(body?.ok).toBe(false);
+  });
+
+  it("las rutas de push exigen sesión", async () => {
+    const { status } = await call(
+      request("/api/push/subscribe", {
+        method: "POST",
+        body: JSON.stringify(subscription),
+        withSession: false,
+      }),
+    );
+    expect(status).toBe(401);
   });
 });
